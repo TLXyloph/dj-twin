@@ -117,25 +117,49 @@ check("feedback hooks: start after init; claim() false without skin, true with i
     started && ignored && tookOver && claimAgain === true &&
     fb.join() === "start,refresh,refresh,stop owner=2" && owner() === 0);
 
-// ---- Releases pass the gate; take-over needs value > 0 ---------------------------------
+// ---- Passive releases (R8): only for a press this engine accepted; take-over needs value > 0 ----
+// The twin sends every pad, PFL and CUE Note Off on link-up. Push-type
+// controls write 0 on release, so a stray one would cut the board's cue.
 start(); skinUp();
-engine.setValue(PC, "brain_owner", 1);   // passive
-engine.scratchEnable(1, 720, 33 + 1 / 3, 1 / 8, 1 / 256);
+engine.setValue(PC, "brain_owner", 1);   // passive, nothing held
+values[k(G1, "cue_default")] = 1; values[k(G1, "pfl")] = 1;   // the board holds CUE; its headphone cue is on
+engine.scratchEnable(1, 236, 33 + 1 / 3, 1 / 8, 1 / 256);    // the board's jog is touched
+scratchOff = [];
+L().cueButton.input(0, 0x01, 0x00, 0x80, G1);
+L().pflButton.input(0, 0x1B, 0x00, 0x80, G1);
+L().cueButton.input(0, 0x01, 0x00, 0x90, G1);   // Note On value 0 is a release too
+L().wheelTouch(0, 0x06, 0x00, 0x80, G1);
+var dropped = values[k(G1, "cue_default")] === 1 && values[k(G1, "pfl")] === 1 && scratchOff.length === 0;
+values[k(G1, "cue_default")] = 0;
+L().cueButton.input(0, 0x01, 0x7F, 0x90, G1);
+check("passive, nothing held: CUE, PFL and jog releases are dropped (cue_default and pfl stay 1, no scratchDisable); a press too",
+    dropped && values[k(G1, "cue_default")] === 0);
+
+start(); skinUp();                       // the twin owns the brain
+L().cueButton.input(0, 0x01, 0x7F, 0x90, G1);   // CUE held on the twin...
+L().wheelTouch(0, 0x06, 0x7F, 0x90, G1);        // ...and its jog touched
+var held = values[k(G1, "cue_default")] === true && scratching[1] === true;
+engine.setValue(PC, "brain_owner", 1);   // the board takes over
+var passive = !O().active;
+scratchOff = [];
 L().cueButton.input(0, 0x01, 0x00, 0x80, G1);
 L().wheelTouch(0, 0x06, 0x00, 0x80, G1);
-var relOk = values[k(G1, "cue_default")] !== undefined && !values[k(G1, "cue_default")] && scratchOff.indexOf(1) !== -1;
-L().cueButton.input(0, 0x01, 0x7F, 0x90, G1);
-check("releases pass the gate while passive (CUE Note Off, jog-touch Note Off); a press does not",
-    relOk && !values[k(G1, "cue_default")]);
+check("Review Focus 5: a CUE press and a jog touch accepted while owning are let go after the board takes over (cue_default released, scratchDisable(1))",
+    held && passive && values[k(G1, "cue_default")] === false && scratchOff.indexOf(1) !== -1);
+values[k(G1, "cue_default")] = 1;        // now the board holds CUE
+L().cueButton.input(0, 0x01, 0x00, 0x80, G1);
+check("a released key is forgotten: a second CUE release is dropped", values[k(G1, "cue_default")] === 1);
+
 start(); skinUp();
 engine.setValue(PC, "brain_owner", 1);
 V().command(6, 0x01, 0, 0x96);
-start(); skinUp();
-engine.setValue(PC, "brain_owner", 1);   // passive
+start(); skinUp();                       // the twin owns the brain
+L().wheelTouch(0, 0x06, 0x7F, 0x90, G1);
+engine.setValue(PC, "brain_owner", 1);   // the board takes over
 var nEnable = scratch.length;
 scratchOff = [];
 L().wheelTouch(0, 0x06, 0x00, 0x90, G1); // jog released as Note On, value 0
-check("passive: jog Note On value 0 is a release (scratchDisable, no scratchEnable)",
+check("passive: jog Note On value 0 releases a touch accepted while owning (scratchDisable, no scratchEnable)",
     scratch.length === nEnable && scratchOff.indexOf(1) !== -1);
 check("take-over needs value > 0", owner() === 1 && !O().active);
 

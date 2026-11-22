@@ -11,7 +11,11 @@
 //     7-14 (Numark_DJ2GO2_Touch_Virtual.midi.xml).
 //   - Input runs only while this engine owns the brain (Owner.active). While
 //     the board owns it, a twin press would act on the decks the board is
-//     playing; the twin only mirrors the lights then.
+//     playing; the twin only mirrors the lights then. The one exception: the
+//     release of a press this engine accepted while it owned the brain (a
+//     held CUE, hotcue or jog touch lets go after a hand-over). Any other
+//     release is dropped, so the twin's link-up Note Offs can't write 0 to
+//     the board's pfl, cue_default or hotcue_N_activate.
 //   - The tempo fader is 14 bit: CC 0x09 MSB, then CC 0x29 LSB.
 //   - The mixer faders are script handlers instead of <normal/> entries, so
 //     they can be gated too.
@@ -50,19 +54,33 @@ components.Component.prototype.send = function(value) {
     midi.sendShortMsg(DJ2GO2Touch.Virtual.outStatus(this.midi[0]), this.midi[1], value);
 };
 
-// A release: Note Off, or Note On with value 0. Releases pass the gate while
-// passive, so a button or jog touch held across a hand-over lets go (CCs stay gated).
+// A release: Note Off, or Note On with value 0.
 DJ2GO2Touch.Virtual.isRelease = function(value, status) {
     var type = status & 0xF0;
     return type === 0x80 || (type === 0x90 && value === 0);
 };
 
-// fn, run while this engine owns the brain, or for a release.
+// The presses this engine accepted while it owned the brain and that are not
+// released yet, keyed "channel:note".
+DJ2GO2Touch.Virtual.held = {};
+
+// fn, run while this engine owns the brain. While passive only the release of
+// a held press passes, so a button or jog touch held across a hand-over lets
+// go; every other release and every CC is dropped.
 DJ2GO2Touch.Virtual.gate = function(fn) {
-    return function(_channel, _control, value, status) {
-        if (DJ2GO2Touch.Owner.active || DJ2GO2Touch.Virtual.isRelease(value, status)) {
-            return fn.apply(this, arguments);
+    return function(_channel, control, value, status) {
+        var held = DJ2GO2Touch.Virtual.held, key = (status & 0x0F) + ":" + control;
+        if (DJ2GO2Touch.Virtual.isRelease(value, status)) {
+            if (!DJ2GO2Touch.Owner.active && !held[key]) {
+                return;
+            }
+            delete held[key];
+        } else if (!DJ2GO2Touch.Owner.active) {
+            return;
+        } else if ((status & 0xF0) === 0x90) {
+            held[key] = true;
         }
+        return fn.apply(this, arguments);
     };
 };
 
