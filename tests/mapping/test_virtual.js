@@ -151,8 +151,9 @@ L().cueButton.input(0, 0x01, 0x00, 0x80, G1);
 check("a released key is forgotten: a second CUE release is dropped", values[k(G1, "cue_default")] === 1);
 
 start(); skinUp();
-engine.setValue(PC, "brain_owner", 1);
-V().command(6, 0x01, 0, 0x96);
+engine.setValue(PC, "brain_owner", 1);   // passive
+V().command(6, 0x01, 0, 0x96);           // the take-over note's release
+check("take-over needs value > 0", owner() === 1 && !O().active);
 start(); skinUp();                       // the twin owns the brain
 L().wheelTouch(0, 0x06, 0x7F, 0x90, G1);
 engine.setValue(PC, "brain_owner", 1);   // the board takes over
@@ -161,7 +162,6 @@ scratchOff = [];
 L().wheelTouch(0, 0x06, 0x00, 0x90, G1); // jog released as Note On, value 0
 check("passive: jog Note On value 0 releases a touch accepted while owning (scratchDisable, no scratchEnable)",
     scratch.length === nEnable && scratchOff.indexOf(1) !== -1);
-check("take-over needs value > 0", owner() === 1 && !O().active);
 
 // ---- XML -------------------------------------------------------------------------------
 function readXml(name) {
