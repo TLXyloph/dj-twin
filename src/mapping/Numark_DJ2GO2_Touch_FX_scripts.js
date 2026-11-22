@@ -137,13 +137,18 @@ DJ2GO2Touch.StemPad.prototype = new components.Button({
         var muted = engine.getValue(this.group, "mute");
         this.send(hasStem && !muted ? this.on : this.off);
     },
+    // Every release clears mutedByPress, so only the release paired with the
+    // press can end a hold: a stray one later (the twin's link-up Note Offs)
+    // must not unmute a stem a tap muted.
     input: function(_channel, _control, value, status, _group) {
         if (DJ2GO2Touch.isPadPress(value, status)) {
             this.mutedByPress = !engine.getValue(this.group, "mute");
             engine.setValue(this.group, "mute", this.mutedByPress ? 1 : 0);
             this.pressedAt = Date.now();
-        } else if (this.mutedByPress && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
-            engine.setValue(this.group, "mute", 0);
+        } else {
+            if (this.mutedByPress && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
+                engine.setValue(this.group, "mute", 0);
+            }
             this.mutedByPress = false;
         }
     },
@@ -315,6 +320,8 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
         midi: [0x94 + midiChannel, 0x31],
         group: fxUnit,
         outKey: routeKey,
+        // Every release clears turnedOn, as for the stem pads: a stray release
+        // later must not switch off FX a tap turned on.
         input: function(_channel, _control, value, status, _group) {
             if (isPadPress(value, status)) {
                 this.turnedOn = !engine.getValue(this.group, routeKey);
@@ -324,8 +331,10 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
                 }
                 engine.setValue(this.group, routeKey, this.turnedOn ? 1 : 0);
                 this.pressedAt = Date.now();
-            } else if (this.turnedOn && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
-                engine.setValue(this.group, routeKey, 0);
+            } else {
+                if (this.turnedOn && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
+                    engine.setValue(this.group, routeKey, 0);
+                }
                 this.turnedOn = false;
             }
         },
