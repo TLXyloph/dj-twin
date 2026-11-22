@@ -54,11 +54,18 @@ model units, §7 Testing). Project facts: `/Users/samvrithbandi/Desktop/songFile
   | twin → Mixxx | `0x96` note `0x00` vel `0x7F` | refresh: resend all lights + state |
   | twin → Mixxx | `0x96` note `0x01` vel `0x7F` | take over the brain (`brain_owner` = 2) |
   | Mixxx → twin | LEDs: hardware status with channel `(ch + 8) & 0x0F` (`0x90→0x98`, `0x91→0x99`, `0x94→0x9C`, `0x95→0x9D`, `0x9F→0x97`), same note and value | lights |
+  | Mixxx → twin | LED off can arrive as Note Off (`0x8n nn xx`, any velocity; IAC delivers it that way). Treat `0x8n nn xx` and `0x9n nn 00` as off (live finding 2026-11-21) | lights |
   | Mixxx → twin | state CCs, deck 1 on `0xBA`, deck 2 on `0xBB` (14-bit = MSB at cc N, LSB at cc N+32) | 1/33 tempo fader position 0–16383 (input scale); 2/34 bpm×50; 3/35 time left in 0.1 s; 4/36 deck knob 0–16383; 5 key (0–24); 6 phrase+64; 7 bar; 8 beat; 9 knob mode (0 smart, 1 filter, 2 echo); 10 echo (0 idle, 1 engaged, 2 kill pending, 3 cut); 11 stem count; 12 track loaded; 14 Phrase Start (0 none, 1 this deck is the source, 2 this deck starts) |
   | Mixxx → twin | global state on `0xBE` | 1/33 crossfader 0–16383; 2 Smart Fade (0 off, 1 idle, 2 blending, 3 gliding, 4 yielded); 3 brain owner (0/1/2); 4 protocol version = 1 |
 
   14-bit values are clamped to 0–16383; 7-bit values to 0–127. State is sent on change only, polled every 50 ms. A refresh
   clears the cache.
+
+  **Valid only while global cc 3 = 2** (the virtual engine owns the brain): per-deck cc 4/36 (knob), 9 (knob mode), 10
+  (echo) and 14 (Phrase Start), global cc 2 (Smart Fade), and the pad 2–4 LEDs (`0x9C`/`0x9D` notes `0x32`–`0x34`). They
+  come from the virtual engine's own JS state, not from Mixxx controls, and that engine's brain is idle while the board
+  owns it (cc 3 = 1). Then they hold the virtual engine's own values (idle, or left over from when it last owned the
+  brain), not the board's. All other values read Mixxx controls and are valid whoever owns the brain.
 - No input entry in the virtual XML may use a status on channels 7–14, so Mixxx ignores its own IAC echoes.
 
 ## Review Focus
