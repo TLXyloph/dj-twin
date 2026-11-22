@@ -94,6 +94,18 @@ check("refresh resends every light", ledKeys.length > 0 &&
 start(false);
 F().tick();
 check("no skin -> owner cc3=0", last(0xBE, 3) === 0 && last(0xBE, 4) === 1);
+// Without the skin no [PhraseCounter] control exists, and Mixxx logs an
+// "Unknown control" warning on every read: 7 per tick, 140 per second.
+var pcReads = [], getValue = engine.getValue;
+engine.getValue = function(g, c) {
+    if (g === PC) { pcReads.push(c); }
+    return getValue(g, c);
+};
+F().refresh();
+engine.getValue = getValue;
+check("no skin: tick reads no [PhraseCounter] control (" + pcReads.join(",") + "); sends phrase 64, bar 0, beat 0, owner 0",
+    pcReads.length === 0 && [0xBA, 0xBB].every(function(s) { return last(s, 6) === 64 && last(s, 7) === 0 && last(s, 8) === 0; }) &&
+    last(0xBE, 3) === 0);
 
 F().stop();
 check("stop() stops the timer", stopped.length > 0);

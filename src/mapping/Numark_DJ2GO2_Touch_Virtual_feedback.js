@@ -65,8 +65,13 @@ DJ2GO2Touch.Feedback.send14 = function(status, cc, value) {
 };
 
 // The phrase counter's controls are written by whichever engine owns the
-// brain, so read them rather than this engine's private cache.
+// brain, so read them rather than this engine's private cache. Without the
+// skin they don't exist, and Mixxx logs "Unknown control" on every read (7
+// per tick, 140 a second), so send what the counter shows with no track.
 DJ2GO2Touch.Feedback.phraseControl = function(deck, name) {
+    if (!DJ2GO2Touch.Owner.skin) {
+        return 0;
+    }
     return engine.getValue("[PhraseCounter]", "deck" + deck + "_" + name);
 };
 
@@ -98,7 +103,7 @@ DJ2GO2Touch.Feedback.tick = function() {
     this.tickDeck(2, 0xBB, DJ2GO2Touch.rightDeck.knobMode);
     this.send14(0xBE, 1, engine.getParameter("[Master]", "crossfader") * 16383);
     this.send7(0xBE, 2, DJ2GO2Touch.SmartFade.state());
-    this.send7(0xBE, 3, DJ2GO2Touch.Owner.owner());
+    this.send7(0xBE, 3, DJ2GO2Touch.Owner.skin ? DJ2GO2Touch.Owner.owner() : 0); // no skin: no brain_owner
     this.send7(0xBE, 4, 1);
 };
 
