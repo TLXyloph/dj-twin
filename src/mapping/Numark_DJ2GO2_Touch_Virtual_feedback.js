@@ -29,14 +29,18 @@
 //   cc 4      protocol version = 1
 //   cc 5/37  [Master] gain, 0..16383 (parameter)
 //   cc 6/38  [Master] headGain, 0..16383 (parameter)
-// * Valid whoever owns the brain when the skin declares the brain state
-//   controls (`brain_state` exists); otherwise only while cc 3 = 2. Twins draw
-//   SAMPLER pads 2-4 from cc 9 (0 dark, 1 lit, 2 blink 250 ms), cc 14 (!= 0 lit)
-//   and global cc 2 (!= 0 lit), not from their LED messages. While this engine
-//   owns the brain these come from its own JS state, else from the owner's
-//   published [PhraseCounter] controls; without them (older skin) from this
-//   engine's own state, which is idle while the board owns the brain. Everything
-//   else reads Mixxx controls and is valid whoever owns the brain.
+//   cc 7      brain state valid: 1 while the * values reflect the brain, else 0
+// * Valid while global cc 7 = 1. That is while this engine owns the brain
+//   (they come from its own JS state), or while it is passive and the owner
+//   has published its state ([PhraseCounter],brain_state = 1; they come from
+//   the owner's published [PhraseCounter] controls). cc 7 = 0: before the
+//   owner's first publish and for up to 40 ms after a skin re-load, when they
+//   are not sent at all (the twin keeps the last values); or with an older
+//   skin that lacks the state controls, when they are this engine's own state,
+//   idle while the board owns the brain. Twins draw SAMPLER pads 2-4 from cc 9
+//   (0 dark, 1 lit, 2 blink 250 ms), cc 14 (!= 0 lit) and global cc 2 (!= 0
+//   lit), not from their LED messages. Everything else reads Mixxx controls
+//   and is valid whoever owns the brain.
 //
 // 0xBA/0xBB/0xBE are output-only channels, so these go straight to
 // midi.sendShortMsg: only the components' LED sends are remapped.
@@ -85,47 +89,62 @@ DJ2GO2Touch.Feedback.phraseControl = function(deck, name) {
     return engine.getValue("[PhraseCounter]", "deck" + deck + "_" + name);
 };
 
-// The brain state the twin shows: this engine's own while it owns the brain
-// (freshest), else the owner's published value, else (older skin) the own one.
-DJ2GO2Touch.Feedback.state = function(own, name) {
-    if (DJ2GO2Touch.Owner.active || !DJ2GO2Touch.Commands.present) {
-        return own;
+// The brain state the twin shows (the * values), as name -> value with the
+// names of Commands.state(), or null: skip those sends this tick, so the
+// cache and the twin keep the last good values. While this engine owns the
+// brain, or with an older skin, it is this engine's own JS state. While
+// passive, it is the owner's published controls, read only while
+// brain_state = 1: it is 0 before the owner's first publish and from the
+// start of a skin re-load (which zeroes it before the state controls, in
+// the skin's file order) until the owner's next tick writes them all back,
+// brain_state last. So brain_state is read before the values and again
+// after them (it is last in Commands.state()).
+DJ2GO2Touch.Feedback.brain = function() {
+    var C = DJ2GO2Touch.Commands, own = DJ2GO2Touch.Owner.active || !C.present, out = {};
+    if (!own && C.read("brain_state") !== 1) {
+        return null;
     }
-    return DJ2GO2Touch.Commands.read(name);
+    C.state().forEach(function(kv) {
+        out[kv[0]] = own ? kv[1] : C.read(kv[0]);
+    });
+    return out.brain_state === 1 ? out : null;
 };
 
-DJ2GO2Touch.Feedback.tickDeck = function(deck, status, km) {
+DJ2GO2Touch.Feedback.tickDeck = function(deck, status, brain) {
     var g = "[Channel" + deck + "]";
     var duration = engine.getValue(g, "duration");
-    var armed = DJ2GO2Touch.PhraseStart.armed;
-    var phraseStart = 0;
-    if (armed) {
-        phraseStart = armed.from === deck ? 1 : (armed.to === deck ? 2 : 0);
-    }
     this.send14(status, 1, (1 - engine.getParameter(g, "rate")) * 16383);
     this.send14(status, 2, engine.getValue(g, "bpm") * 50);
     this.send14(status, 3, duration > 0 ? duration * (1 - engine.getValue(g, "playposition")) * 10 : 0);
-    this.send14(status, 4, this.state(km.knob, "knob_deck" + deck) * 16383);
     this.send7(status, 5, engine.getValue(g, "key"));
     this.send7(status, 6, this.phraseControl(deck, "phrase") + 64);
     this.send7(status, 7, this.phraseControl(deck, "bar"));
     this.send7(status, 8, this.phraseControl(deck, "beat"));
-    this.send7(status, 9, this.state(km.mode, "knob_mode_deck" + deck));
-    this.send7(status, 10, this.state(km.echoState(), "echo_deck" + deck));
     this.send7(status, 11, engine.getValue(g, "stem_count"));
     this.send7(status, 12, engine.getValue(g, "track_loaded"));
-    this.send7(status, 14, this.state(phraseStart, "phrase_start_deck" + deck));
+    if (brain) {
+        this.send14(status, 4, brain["knob_deck" + deck] * 16383);
+        this.send7(status, 9, brain["knob_mode_deck" + deck]);
+        this.send7(status, 10, brain["echo_deck" + deck]);
+        this.send7(status, 14, brain["phrase_start_deck" + deck]);
+    }
 };
 
+// cc 7 goes last, so a twin sees the values of a valid tick before cc 7 = 1.
 DJ2GO2Touch.Feedback.tick = function() {
-    this.tickDeck(1, 0xBA, DJ2GO2Touch.leftDeck.knobMode);
-    this.tickDeck(2, 0xBB, DJ2GO2Touch.rightDeck.knobMode);
+    var brain = this.brain();
+    var valid = DJ2GO2Touch.Owner.active || (brain !== null && DJ2GO2Touch.Commands.present);
+    this.tickDeck(1, 0xBA, brain);
+    this.tickDeck(2, 0xBB, brain);
     this.send14(0xBE, 1, engine.getParameter("[Master]", "crossfader") * 16383);
-    this.send7(0xBE, 2, this.state(DJ2GO2Touch.SmartFade.state(), "smart_fade"));
+    if (brain) {
+        this.send7(0xBE, 2, brain.smart_fade);
+    }
     this.send14(0xBE, 5, engine.getParameter("[Master]", "gain") * 16383);
     this.send14(0xBE, 6, engine.getParameter("[Master]", "headGain") * 16383);
     this.send7(0xBE, 3, DJ2GO2Touch.Owner.skin ? DJ2GO2Touch.Owner.owner() : 0); // no skin: no brain_owner
     this.send7(0xBE, 4, 1);
+    this.send7(0xBE, 7, valid ? 1 : 0);
 };
 
 // The twin started (or restarted) after Mixxx: forget what it has seen and

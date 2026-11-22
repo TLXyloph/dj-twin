@@ -35,6 +35,11 @@
 // attribute to 0 behind the owner's back, and a cache would keep those 0s.
 // Read back, they are written again on the next tick, within 40 ms.
 // brain_state is written last: once it is 1, every other value has been written.
+// Readers in other engines (the twin's feedback, a camera mapping) must read
+// the state only while brain_state = 1, checked before and after the values:
+// it is 0 before the first publish, and a skin re-load zeroes it first (it
+// comes before the state controls in scripts/skin_attributes.txt; keep it
+// there), then the values, until the owner's next tick.
 //
 // A new owner adopts the published Smart Fade on/off, knob modes and knob
 // positions (adopt), so a take-over doesn't reset them. Not the echo, a cut or
