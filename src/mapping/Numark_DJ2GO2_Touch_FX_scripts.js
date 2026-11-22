@@ -18,6 +18,9 @@
 //          Numark_DJ2GO2_Touch_FX_transitions.js. Pad 4: Smart Fade on/off,
 //          together with Smart Fade on the crossfader, in
 //          Numark_DJ2GO2_Touch_FX_smartfade.js.
+//
+// When a virtual DJ2GO2 runs the same scripts in a second engine, only one of
+// them runs the shared parts: Numark_DJ2GO2_Touch_FX_owner.js.
 var DJ2GO2Touch = {};
 // Jog wheel resolution (intervals per revolution) given to scratchEnable; 236 is
 // the DJ2GO2 hardware, a virtual controller can set its own.
@@ -97,12 +100,12 @@ DJ2GO2Touch.updateCounters = function() {
 // Poll only when it is active so other skins don't get "unknown control"
 // warnings on every tick. Retry quickly while Mixxx starts (the skin can load
 // after this script), then once a minute so switching skins mid-session works.
-// The skin also declares the Brake Out keyboard triggers, so connect them here.
+// The skin also declares the Brake Out keyboard triggers and brain_owner, so
+// Owner.onSkin (Numark_DJ2GO2_Touch_FX_owner.js) decides here whether this
+// engine runs the brain, and starts the counter and the brake keys if it does.
 DJ2GO2Touch.startCounters = function(attempt) {
     if (engine.getValue("[PhraseCounter]", "enabled")) {
-        DJ2GO2Touch.counterTimer = engine.beginTimer(
-            DJ2GO2Touch.counterIntervalMs, DJ2GO2Touch.updateCounters);
-        DJ2GO2Touch.BrakeKeys.connect();
+        DJ2GO2Touch.Owner.onSkin();
         return;
     }
     var delay = attempt < 4 ? 2000 * (attempt + 1) : 60000;
@@ -153,23 +156,31 @@ DJ2GO2Touch.init = function() {
     if (DJ2GO2Touch.ControllerStatusSysex) { // null for a virtual (no hardware) controller
         midi.sendSysexMsg(DJ2GO2Touch.ControllerStatusSysex, DJ2GO2Touch.ControllerStatusSysex.length);
     }
+    // The board runs Smart Fade and the knob modes from the start, skin or not;
+    // a virtual device starts nothing until the skin is up (Owner.onSkin).
+    if (DJ2GO2Touch.Owner.id === 1) {
+        DJ2GO2Touch.Owner.brainUp();
+    }
     DJ2GO2Touch.startCounters(0);
-    DJ2GO2Touch.SmartFade.init();
-    DJ2GO2Touch.leftDeck.knobMode.init();
-    DJ2GO2Touch.rightDeck.knobMode.init();
 };
 
 DJ2GO2Touch.shutdown = function() {
+    DJ2GO2Touch.Owner.release();
     if (DJ2GO2Touch.counterTimer) {
         engine.stopTimer(DJ2GO2Touch.counterTimer);
     }
     if (DJ2GO2Touch.retryTimer) {
         engine.stopTimer(DJ2GO2Touch.retryTimer);
     }
-    DJ2GO2Touch.SmartFade.shutdown();
-    DJ2GO2Touch.BrakeKeys.shutdown();
-    DJ2GO2Touch.leftDeck.knobMode.shutdown();
-    DJ2GO2Touch.rightDeck.knobMode.shutdown();
+    // A passive engine started none of this, and must not reset the owner's
+    // knob slots or EQs on its way out.
+    if (DJ2GO2Touch.Owner.active) {
+        DJ2GO2Touch.SmartFade.shutdown();
+        DJ2GO2Touch.BrakeKeys.shutdown();
+        DJ2GO2Touch.leftDeck.knobMode.shutdown();
+        DJ2GO2Touch.rightDeck.knobMode.shutdown();
+        DJ2GO2Touch.Owner.active = false;
+    }
     DJ2GO2Touch.leftDeck.shutdown();
     DJ2GO2Touch.rightDeck.shutdown();
 };

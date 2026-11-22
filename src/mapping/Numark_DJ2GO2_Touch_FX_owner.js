@@ -1,0 +1,133 @@
+// Brain owner for the Numark DJ2GO2 Touch FX mapping. Loaded after
+// Numark_DJ2GO2_Touch_FX_knobmode.js.
+//
+// The same scripts can run in two Mixxx controller engines at once: the real
+// board (Owner.id 1) and a virtual DJ2GO2 on the macOS IAC bus (Owner.id 2,
+// set by its adapter at load time, before init()). Each engine has its own JS
+// globals, but the Mixxx controls are shared, so only one engine may run the
+// "brain": the phrase counter, Smart Fade, the knob modes, Phrase Start and the
+// Brake Out keys. Two Smart Fades would fight over the low EQs, and two
+// counters would write every value twice.
+//
+// The engines agree through [PhraseCounter],brain_owner, which the
+// LateNightPhrase skin declares: 0 = none, 1 = board, 2 = virtual.
+//   - The board wins at startup: once the skin is up, it always writes 1.
+//   - The virtual takes the brain at skin-up only if nobody has it; later only
+//     through claim() (the twin's take-over command).
+//   - Each engine watches brain_owner: changed to its own id -> brain up;
+//     changed to anything else -> brain down.
+// Without the skin there is no brain_owner to agree on: the board runs Smart
+// Fade and the knob modes from init() as before, and the virtual stays down.
+//
+// Mixxx may not call an engine's own connection for that engine's own write
+// (the test stubs do), so every write here is followed by a direct brainUp().
+// brainUp() and brainDown() are idempotent, so an echoed callback is harmless.
+
+DJ2GO2Touch.Owner = {
+    id: 1,          // 1 = board, 2 = virtual device (its adapter sets 2)
+    active: false,  // this engine runs the brain
+    skin: false,    // the skin is up: brain_owner and the brake key controls exist
+    conn: null,     // connection to brain_owner, made once the skin is up
+    group: "[PhraseCounter]",
+    key: "brain_owner",
+};
+
+DJ2GO2Touch.Owner.owner = function() {
+    return engine.getValue(this.group, this.key);
+};
+
+// Called by startCounters once it finds the skin.
+DJ2GO2Touch.Owner.onSkin = function() {
+    this.skin = true;
+    var now = this.owner();
+    // The board always takes it. The virtual takes it if nobody has it, or if
+    // it is already its own (left over from an engine that never released it).
+    if (this.id === 1 || now === 0 || now === this.id) {
+        this.claim();
+    }
+    if (!this.conn) {
+        // Mixxx returns undefined for a control that doesn't exist.
+        this.conn = engine.makeConnection(this.group, this.key, function(value) {
+            if (value === this.id) {
+                this.brainUp();
+            } else {
+                this.brainDown();
+            }
+        }.bind(this)) || null;
+    }
+};
+
+// Take the brain: the board at skin-up, the virtual on the twin's take-over
+// command. Without the skin there is no brain_owner to tell the board, so the
+// board keeps running its brain and a second one must not start.
+DJ2GO2Touch.Owner.claim = function() {
+    if (!this.skin) {
+        return;
+    }
+    engine.setValue(this.group, this.key, this.id);
+    this.brainUp();
+};
+
+// Smart Fade and the knob modes start only on the way from down to up: the
+// board is already up from init(), and re-initialising would reset its knob
+// slots and LEDs when the skin comes up. The counter and the brake keys need
+// the skin's controls, so they wait for it.
+DJ2GO2Touch.Owner.brainUp = function() {
+    if (!this.active) {
+        DJ2GO2Touch.SmartFade.init();
+        DJ2GO2Touch.leftDeck.knobMode.init();
+        DJ2GO2Touch.rightDeck.knobMode.init();
+    }
+    if (this.skin) {
+        if (!DJ2GO2Touch.counterTimer) {
+            // The other engine may have written the counters since our last
+            // tick, so the first tick writes every value.
+            DJ2GO2Touch.counterLast = {};
+            DJ2GO2Touch.counterTimer = engine.beginTimer(
+                DJ2GO2Touch.counterIntervalMs, DJ2GO2Touch.updateCounters);
+        }
+        if (DJ2GO2Touch.BrakeKeys.connections.length === 0) {
+            DJ2GO2Touch.BrakeKeys.connect();
+        }
+    }
+    this.active = true;
+};
+
+// Stand down cleanly for the other engine: nothing keeps running or holds a
+// control (echo killed, Smart CFX slots on, low EQs back, brakes cancelled,
+// Phrase Start disarmed). A passive engine started none of this, and must not
+// reset the owner's knob slots or EQs, so it does nothing.
+DJ2GO2Touch.Owner.brainDown = function() {
+    if (!this.active) {
+        return;
+    }
+    if (DJ2GO2Touch.counterTimer) {
+        engine.stopTimer(DJ2GO2Touch.counterTimer);
+        DJ2GO2Touch.counterTimer = 0;
+    }
+    DJ2GO2Touch.SmartFade.shutdown();
+    DJ2GO2Touch.BrakeKeys.shutdown();
+    [DJ2GO2Touch.leftDeck.knobMode, DJ2GO2Touch.rightDeck.knobMode].forEach(function(km) {
+        km.shutdown();
+        // shutdown() left the slots on Smart CFX; record that, so a later
+        // brainUp() (init(): Smart CFX slots and LED) matches the mode.
+        km.mode = 0;
+    });
+    if (DJ2GO2Touch.PhraseStart.armed) {
+        DJ2GO2Touch.PhraseStart.disarm();
+    }
+    this.active = false;
+};
+
+// For DJ2GO2Touch.shutdown(): stop listening first, so this engine's own write
+// below can't take the brain down halfway through shutdown(), then give
+// brain_owner back if this engine holds it.
+DJ2GO2Touch.Owner.release = function() {
+    if (this.conn) {
+        this.conn.disconnect();
+        this.conn = null;
+    }
+    if (this.skin && this.owner() === this.id) {
+        engine.setValue(this.group, this.key, 0);
+    }
+};

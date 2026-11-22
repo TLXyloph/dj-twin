@@ -45,8 +45,18 @@ var MAPPING_SCRIPTS = [
     "Numark_DJ2GO2_Touch_FX_transitions.js",
     "Numark_DJ2GO2_Touch_FX_smartfade.js",
     "Numark_DJ2GO2_Touch_FX_knobmode.js",
+    "Numark_DJ2GO2_Touch_FX_owner.js",
 ];
 function loadBrain(SYS, SRC) {
     SYS_SCRIPTS.forEach(function(f) { load(SYS + "/" + f); });
+    MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
+}
+
+// Fresh stub state and fresh mapping globals for another scenario in the same
+// file. lodash.mixxx.js throws if loaded twice, so call loadBrain() once first;
+// this reloads only the mapping files. fails (the test tally) is kept.
+function reloadMapping(SRC) {
+    values = {}; conns = {}; leds = {}; timers = []; stopped = []; brakes = [];
+    stCalls = []; sent = []; sysex = 0; scratch = [];
     MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
 }

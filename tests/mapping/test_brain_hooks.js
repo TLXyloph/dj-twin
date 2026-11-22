@@ -2,17 +2,13 @@
 // resolution, and the optional status sysex.
 var SYS = arguments[0], SRC = arguments[1]; load(arguments[2] + "/stubs.js");
 
-// System scripts (lodash) cannot be loaded twice, so later setups reload only
-// the mapping files, which gives a fresh DJ2GO2Touch.
-var loaded = false;
-function reloadBrain() {
-    if (!loaded) { loadBrain(SYS, SRC); loaded = true; return; }
-    MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
-}
+// System scripts (lodash) cannot be loaded twice: load them once, then every
+// setup reloads only the mapping files (reloadMapping, stubs.js), which gives
+// a fresh DJ2GO2Touch.
+loadBrain(SYS, SRC);
 
 function setup() {
-    values = {}; conns = {}; timers = []; stopped = []; scratch = []; sysex = 0;
-    reloadBrain();
+    reloadMapping(SRC);
     // Decks 1 and 2 playing and synced; deck 2 is a 124 BPM track at 120.
     ["[Channel1]", "[Channel2]"].forEach(function(g) {
         values[k(g, "play")] = 1;
@@ -93,7 +89,7 @@ check("jog: resolution is configurable", scratch[0][1] === 1024);
 
 setup();
 check("sysex sent by default", sysex === 1);
-reloadBrain();
+reloadMapping(SRC);
 DJ2GO2Touch.ControllerStatusSysex = null;
 sysex = 0;
 DJ2GO2Touch.init();
