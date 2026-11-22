@@ -51,7 +51,8 @@
 // positions (adopt), so a take-over doesn't reset them. Not the echo, a cut or
 // Phrase Start: the old owner killed and disarmed those when it stood down.
 // The knob modes wait adoptMs: the old owner's stand-down is queued behind the
-// claim and puts the shared effect slots back on Smart CFX. The board adopts
+// claim and puts the shared effect slots back on Smart CFX, and hands the low
+// EQs back mid-blend, so Smart Fade updates once then too. The board adopts
 // nothing: it takes the brain only at its own init(), before the skin is up
 // (so a mid-set script reload, a developer action, starts from the defaults).
 //
@@ -64,7 +65,7 @@ DJ2GO2Touch.Commands = {
     present: false,   // the skin declares the state controls (probed at skin-up)
     probe: null,      // the probe's connection to brain_state, kept
     connections: [],  // the owner's command connections
-    adoptMs: 150,     // knob modes are adopted this long after the claim
+    adoptMs: 150,     // knob modes are adopted (and Smart Fade updated) this long after the claim
     adoptTimer: 0,
     knobWarned: {},   // deck -> warned about a cmd_knob value below 1
 };
@@ -203,6 +204,9 @@ DJ2GO2Touch.Commands.publish = function() {
 // The knob modes are read now (by the time the timer fires, this engine's own
 // publish has written 0) and set adoptMs later, after the old owner's
 // stand-down has reset the slots; a deck whose mode changed meanwhile keeps it.
+// Then Smart Fade updates once: mid-blend, that stand-down handed the low EQs
+// back after this engine's setEnabled() took them, and nothing else re-applies
+// the bass swap until the crossfader or a play button moves.
 DJ2GO2Touch.Commands.adopt = function() {
     this.cancelAdopt();
     if (!this.present || this.read("brain_state") !== 1) {
@@ -214,17 +218,18 @@ DJ2GO2Touch.Commands.adopt = function() {
         modes[d] = this.read("knob_mode_deck" + d);
     }, this);
     DJ2GO2Touch.SmartFade.setEnabled(this.read("smart_fade") !== 0);
-    if (!adoptable(modes[1]) && !adoptable(modes[2])) {
-        return;
-    }
     this.adoptTimer = engine.beginTimer(this.adoptMs, function() {
         this.adoptTimer = 0;
+        if (!DJ2GO2Touch.Owner.active) {
+            return;
+        }
         [1, 2].forEach(function(d) {
             var km = this.knobMode(d);
-            if (DJ2GO2Touch.Owner.active && km.mode === 0 && adoptable(modes[d])) {
+            if (km.mode === 0 && adoptable(modes[d])) {
                 km.setMode(modes[d]);
             }
         }, this);
+        DJ2GO2Touch.SmartFade.update();
     }.bind(this), true);
 };
 

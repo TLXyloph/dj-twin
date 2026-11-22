@@ -227,6 +227,39 @@ timers[secondId - 1].fn();                 // fired anyway (a race): the owner c
 check("stand-down cancels adopt: brainDown (and a new up edge) stop the pending timer; a late fire does nothing",
     cancelled && L().mode === 0 && slots(1) === "111");
 
+// Smart Fade after a mid-blend take-over: the old owner's queued stand-down
+// hands the low EQs back, so the adopt timer runs SmartFade.update() once.
+var spyUpdate = function() {
+    var n = {count: 0}, real = SF().update;
+    SF().update = function() { n.count++; return real.apply(this, arguments); };
+    return n;
+};
+handOver();                                // deck 1 Filter to adopt
+var upd = spyUpdate();
+adoptAt().fn();
+var filterOnce = upd.count === 1;
+var lowEqs = function() { return [1, 2].map(function(d) { return Math.round(engine.getValue(DJ2GO2Touch.lowEq(d), "parameter1") * 100) / 100; }).join("/"); };
+board();
+["[Channel1]", "[Channel2]"].forEach(function(g) { values[k(g, "play")] = 1; });
+[1, 2].forEach(function(d) { values[k(DJ2GO2Touch.lowEq(d), "parameter1")] = 1; });
+engine.setValue("[Master]", "crossfader", 0.5);   // the board's Smart Fade swaps the bass
+tick();
+start(2, true);
+O().claim();                               // both decks Smart CFX: no knob mode to adopt
+var at2 = C().adoptTimer ? adoptAt() : null;
+[1, 2].forEach(function(d) { engine.setValue(DJ2GO2Touch.lowEq(d), "parameter1", 1); });   // the board's stand-down
+var handedBack = lowEqs() === "1/1";
+upd = spyUpdate();
+if (at2) { at2.fn(); }
+check("mid-blend take-over: a 150 ms one-shot even with no knob mode to adopt; it calls SmartFade.update() once (also with a mode to adopt), which takes the low EQs back after the old owner's stand-down (" + lowEqs() + ")",
+    filterOnce && at2 !== null && at2.ms === 150 && at2.oneShot && handedBack && upd.count === 1 && lowEqs() === "0.5/0.5");
+handOver();
+at = adoptAt();
+engine.setValue(PC, "brain_owner", 1);     // the board takes the brain back before the timer
+upd = spyUpdate();
+at.fn();                                   // fired anyway (a race)
+check("a late adopt fire after stand-down doesn't run SmartFade.update()", !O().active && upd.count === 0);
+
 start(2); skinUp();                        // a fresh skin: nothing published (brain_state 0), unowned -> claims
 check("no published state (brain_state 0): the new owner keeps its defaults (Smart Fade on, knob 0.5, Smart CFX)",
     O().active && pc("brain_state") === 0 && SF().enabled === true && L().knob === 0.5 && L().mode === 0);
