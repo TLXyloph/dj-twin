@@ -75,6 +75,21 @@ check("knob command in Smart CFX: super1 = 0.25, written with soft takeover off 
     st[1].key === k(QE1, "super1") && st[1].on === true && st[1].value === 0.25);
 
 board();
+var warns = [], realWarn = console.warn;
+console.warn = function(msg) { warns.push(msg); };
+values[k(QE1, "super1")] = 0.5;
+nSt = stCalls.length;
+cmd("cmd_knob_deck1", 0.5);                // a forgotten 1 + offset
+cmd("cmd_knob_deck1", 0.25);               // again: no second warning
+cmd("cmd_knob_deck2", 0.75);               // deck 2 warns once too
+console.warn = realWarn;
+var below = L().knob === 0.5 && R().knob === 0.5 && engine.getValue(QE1, "super1") === 0.5 && stCalls.length === nSt &&
+    warns.length === 2 && pc("cmd_knob_deck1") === 0 && pc("cmd_knob_deck2") === 0;
+cmd("cmd_knob_deck1", 2.5);
+check("knob command: below 1 ignored (knob and super1 unchanged), one warning per deck; 2.5 clamps to position 1",
+    below && L().knob === 1 && engine.getValue(QE1, "super1") === 1 && pc("cmd_knob_deck1") === 0);
+
+board();
 cmd("cmd_knob_mode_deck1", 4);
 var inEcho = L().name() === "echo" && pc("cmd_knob_mode_deck1") === 0;
 cmd("cmd_knob_deck1", 1.5);                // centre: arms the pick-up

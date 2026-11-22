@@ -8,6 +8,7 @@
 //
 //   control                  written by    values
 //   cmd_knob_deck1/2         any engine    0 idle; 1 + position (1.0-2.0) = set the deck knob to position 0-1
+//                                          (above 2 = 2; below 1 is a forgotten offset: ignored, warned once per deck)
 //   cmd_knob_mode_deck1/2    any engine    0 idle; 1 cycle; 2 Smart CFX; 3 Filter; 4 Echo
 //                                          (setting the mode the deck is already in does nothing)
 //   cmd_phrase_start         any engine    0 idle; 1 = press pad 3 (arms, or cancels if armed)
@@ -21,6 +22,11 @@
 //   smart_fade               brain owner   SmartFade.state(): 0 off, 1 idle, 2 blending, 3 gliding, 4 yielded
 //
 // brake_out_deck1/2 (BrakeKeys, _FX_transitions.js) are commands of this kind.
+//
+// cmd_knob bypasses only the script's soft takeover on super1. In Smart CFX or
+// Filter a big jump may still not be heard at once: each effect slot's own
+// soft takeover on its meta knob can swallow it (KnobMode.resyncSmart,
+// _FX_knobmode.js).
 //
 // Commands: only the brain owner connects them (Owner.brainUp), and runs them
 // through the same brain code as the pads and the knob. A handler acts only on
@@ -60,6 +66,7 @@ DJ2GO2Touch.Commands = {
     connections: [],  // the owner's command connections
     adoptMs: 150,     // knob modes are adopted this long after the claim
     adoptTimer: 0,
+    knobWarned: {},   // deck -> warned about a cmd_knob value below 1
 };
 
 DJ2GO2Touch.Commands.knobMode = function(deck) {
@@ -114,10 +121,25 @@ DJ2GO2Touch.Commands.smartFadeCommand = function(value) {
     }
 };
 
+// cmd_knob_deckN, value > 0: 1 + position. A value below 1 is a forgotten
+// offset (a bare 0-1 position): ignored, not taken as "fully left", with one
+// warning per deck. Above 2 is position 1.
+DJ2GO2Touch.Commands.knobCommand = function(deck, value) {
+    if (value < 1) {
+        if (!this.knobWarned[deck]) {
+            this.knobWarned[deck] = true;
+            console.warn("DJ2GO2 Touch: [PhraseCounter],cmd_knob_deck" + deck + " = " + value +
+                " ignored: the value is 1 + the knob position (1.0-2.0)");
+        }
+        return;
+    }
+    this.knob(deck, Math.min(value, 2) - 1);
+};
+
 // Command control -> handler(value), value > 0.
 DJ2GO2Touch.Commands.handlers = {
-    cmd_knob_deck1: function(v) { this.knob(1, v - 1); },
-    cmd_knob_deck2: function(v) { this.knob(2, v - 1); },
+    cmd_knob_deck1: function(v) { this.knobCommand(1, v); },
+    cmd_knob_deck2: function(v) { this.knobCommand(2, v); },
     cmd_knob_mode_deck1: function(v) { this.knobModeCommand(1, v); },
     cmd_knob_mode_deck2: function(v) { this.knobModeCommand(2, v); },
     cmd_phrase_start: function() { DJ2GO2Touch.PhraseStart.press(); },
