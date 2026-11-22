@@ -85,14 +85,17 @@ DJ2GO2Touch.Owner.cancelReclaim = function() {
 // Take the brain: the board at skin-up, the virtual on the twin's take-over
 // command (or after the brain was left unowned). Without the skin there is no
 // brain_owner to tell the board, so the board keeps running its brain and a
-// second one must not start.
+// second one must not start. Returns true if this engine now owns the brain,
+// false if the claim was ignored (no skin), so the virtual's take-over
+// command knows whether to refresh the twin.
 DJ2GO2Touch.Owner.claim = function() {
     if (!this.skin) {
-        return;
+        return false;
     }
     this.cancelReclaim(); // our own write may not come back through onChange
     engine.setValue(this.group, this.key, this.id);
     this.brainUp();
+    return true;
 };
 
 // Smart Fade and the knob modes start only on the way from down to up: the
