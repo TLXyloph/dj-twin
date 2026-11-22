@@ -43,6 +43,7 @@ var SYS_SCRIPTS = ["common-controller-scripts.js", "lodash.mixxx.js", "midi-comp
 var MAPPING_SCRIPTS = [
     "Numark_DJ2GO2_Touch_FX_scripts.js",
     "Numark_DJ2GO2_Touch_FX_transitions.js",
+    "Numark_DJ2GO2_Touch_FX_smartfade.js",
     "Numark_DJ2GO2_Touch_FX_knobmode.js",
 ];
 function loadBrain(SYS, SRC) {

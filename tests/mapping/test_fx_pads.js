@@ -42,6 +42,7 @@ load(SYS + "/lodash.mixxx.js");
 load(SYS + "/midi-components-0.0.js");
 load(USR + "/Numark_DJ2GO2_Touch_FX_scripts.js");
 load(USR + "/Numark_DJ2GO2_Touch_FX_transitions.js");
+load(USR + "/Numark_DJ2GO2_Touch_FX_smartfade.js");
 load(USR + "/Numark_DJ2GO2_Touch_FX_knobmode.js");
 
 var U1 = "[EffectRack1_EffectUnit1]", S1 = "[EffectRack1_EffectUnit1_Effect1]";

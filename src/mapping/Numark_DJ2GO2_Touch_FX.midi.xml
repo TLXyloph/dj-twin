@@ -13,6 +13,7 @@
       <file filename="midi-components-0.0.js"/>
       <file functionprefix="DJ2GO2Touch" filename="Numark_DJ2GO2_Touch_FX_scripts.js"/>
       <file filename="Numark_DJ2GO2_Touch_FX_transitions.js"/>
+      <file filename="Numark_DJ2GO2_Touch_FX_smartfade.js"/>
       <file filename="Numark_DJ2GO2_Touch_FX_knobmode.js"/>
     </scriptfiles>
     <controls>
