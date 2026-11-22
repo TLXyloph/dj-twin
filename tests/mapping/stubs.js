@@ -3,6 +3,8 @@
 //                  load(arguments[2] + "/stubs.js"); loadBrain(SYS, SRC);
 var values = {}, conns = {}, leds = {}, fails = 0, timers = [], stopped = [], brakes = [];
 var stCalls = [], sent = [], sysex = 0, scratch = [];
+// scratching: deck -> bool (scratchEnable sets it, scratchDisable clears it); scratchOff: decks passed to scratchDisable.
+var scratching = {}, scratchOff = [];
 // Opt-in: controls that don't exist in this Mixxx, keyed k(g, c) -> true (e.g.
 // an older skin without brain_owner). As in Mixxx, reads give 0, writes do
 // nothing and makeConnection returns undefined; each access is logged in
@@ -34,7 +36,9 @@ var engine = {
             trigger: function() { cb(engine.getValue(g, c), g, c); } };
     },
     softTakeover: function(g, c, on) { stCalls.push({key: k(g, c), on: on, value: engine.getValue(g, c)}); }, softTakeoverIgnoreNextValue: function() {},
-    scratchEnable: function() { scratch.push(Array.prototype.slice.call(arguments)); }, scratchDisable: function() {}, isScratching: function() { return false; },
+    scratchEnable: function(d) { scratch.push(Array.prototype.slice.call(arguments)); scratching[d] = true; },
+    scratchDisable: function(d) { scratchOff.push(d); scratching[d] = false; },
+    isScratching: function(d) { return !!scratching[d]; },
     scratchTick: function() {},
     beginTimer: function(ms, fn, oneShot) { timers.push({ms: ms, fn: fn, oneShot: !!oneShot}); return timers.length; },
     stopTimer: function(id) { stopped.push(id); },
@@ -67,6 +71,6 @@ function loadBrain(SYS, SRC) {
 // this reloads only the mapping files. fails (the test tally) is kept.
 function reloadMapping(SRC) {
     values = {}; conns = {}; leds = {}; timers = []; stopped = []; brakes = [];
-    stCalls = []; sent = []; sysex = 0; scratch = []; missing = {}; unknown = [];
+    stCalls = []; sent = []; sysex = 0; scratch = []; scratching = {}; scratchOff = []; missing = {}; unknown = [];
     MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
 }

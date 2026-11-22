@@ -117,6 +117,21 @@ check("feedback hooks: start after init; claim() false without skin, true with i
     started && ignored && tookOver && claimAgain === true &&
     fb.join() === "start,refresh,refresh,stop owner=2" && owner() === 0);
 
+// ---- Releases pass the gate; take-over needs value > 0 ---------------------------------
+start(); skinUp();
+engine.setValue(PC, "brain_owner", 1);   // passive
+engine.scratchEnable(1, 720, 33 + 1 / 3, 1 / 8, 1 / 256);
+L().cueButton.input(0, 0x01, 0x00, 0x80, G1);
+L().wheelTouch(0, 0x06, 0x00, 0x80, G1);
+var relOk = values[k(G1, "cue_default")] !== undefined && !values[k(G1, "cue_default")] && scratchOff.indexOf(1) !== -1;
+L().cueButton.input(0, 0x01, 0x7F, 0x90, G1);
+check("releases pass the gate while passive (CUE Note Off, jog-touch Note Off); a press does not",
+    relOk && !values[k(G1, "cue_default")]);
+start(); skinUp();
+engine.setValue(PC, "brain_owner", 1);
+V().command(6, 0x01, 0, 0x96);
+check("take-over needs value > 0", owner() === 1 && !O().active);
+
 // ---- XML -------------------------------------------------------------------------------
 function readXml(name) {
     var text = readFile(SRC + "/" + name), out = [], re = /<control>([\s\S]*?)<\/control>/g, m;

@@ -50,10 +50,17 @@ components.Component.prototype.send = function(value) {
     midi.sendShortMsg(DJ2GO2Touch.Virtual.outStatus(this.midi[0]), this.midi[1], value);
 };
 
-// fn, run only while this engine owns the brain.
+// A release: Note Off, or Note On with value 0. Releases pass the gate while
+// passive, so a button or jog touch held across a hand-over lets go (CCs stay gated).
+DJ2GO2Touch.Virtual.isRelease = function(value, status) {
+    var type = status & 0xF0;
+    return type === 0x80 || (type === 0x90 && value === 0);
+};
+
+// fn, run while this engine owns the brain, or for a release.
 DJ2GO2Touch.Virtual.gate = function(fn) {
-    return function() {
-        if (DJ2GO2Touch.Owner.active) {
+    return function(_channel, _control, value, status) {
+        if (DJ2GO2Touch.Owner.active || DJ2GO2Touch.Virtual.isRelease(value, status)) {
             return fn.apply(this, arguments);
         }
     };
@@ -93,11 +100,11 @@ DJ2GO2Touch.Virtual.headGain = DJ2GO2Touch.Virtual.mixerFader("headGain");
 //   note 0x00, value > 0: refresh. The twin started after Mixxx, or restarted,
 //     so resend every light (and, with Feedback, every state value). Without
 //     Feedback, re-trigger every deck component's output.
-//   note 0x01: take over the brain. While passive, the pad 2-4 lights and the
-//     brain's state values (Numark_DJ2GO2_Touch_Virtual_feedback.js, marked *)
-//     showed this engine's idle brain, not the board's; the other lights follow
-//     Mixxx controls and were right. So a taken claim refreshes every light and
-//     value. A claim is ignored without the skin, or with a skin that lacks
+//   note 0x01, value > 0: take over the brain. While passive, pads 2-4 show this
+//     engine's own idle brain, not the board's (the other lights follow Mixxx
+//     controls and are right), so twins must draw pads 2-4 from the state CCs
+//     (Numark_DJ2GO2_Touch_Virtual_feedback.js). A taken claim refreshes every
+//     light and value. A claim is ignored without the skin, or with a skin that lacks
 //     brain_owner: nothing changed, no refresh.
 DJ2GO2Touch.Virtual.command = function(_channel, control, value, _status, _group) {
     var feedback = DJ2GO2Touch.Feedback;
@@ -111,7 +118,7 @@ DJ2GO2Touch.Virtual.command = function(_channel, control, value, _status, _group
                 });
             });
         }
-    } else if (control === 0x01) {
+    } else if (control === 0x01 && value > 0) {
         if (DJ2GO2Touch.Owner.claim() && feedback) {
             feedback.refresh();
         }

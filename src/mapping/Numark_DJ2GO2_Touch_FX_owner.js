@@ -82,7 +82,10 @@ DJ2GO2Touch.Owner.onSkin = function() {
 };
 
 // brain_owner changed, written by the other engine (or anything else in Mixxx).
-DJ2GO2Touch.Owner.onChange = function(value) {
+DJ2GO2Touch.Owner.onChange = function(_delivered) {
+    // Callbacks are queued, so the delivered value may be stale (an engine's own
+    // writes come back too): decide on the current owner.
+    var value = this.owner();
     this.cancelReclaim(); // ownership changed: a pending re-claim is stale
     if (value === 0 && this.active) {
         this.claim(); // a skin re-load (see the top of this file): re-assert, stay up
@@ -176,6 +179,13 @@ DJ2GO2Touch.Owner.brainDown = function() {
     if (DJ2GO2Touch.PhraseStart.armed) {
         DJ2GO2Touch.PhraseStart.disarm();
     }
+    // A jog touch held across the hand-over would keep scratching (the release
+    // goes to the new owner); end it, so the deck is not held.
+    [1, 2].forEach(function(d) {
+        if (engine.isScratching(d)) {
+            engine.scratchDisable(d);
+        }
+    });
     this.active = false;
 };
 
