@@ -90,6 +90,36 @@ check("refresh resends every light", ledKeys.length > 0 &&
         return sent.some(function(m) { return m.s === parseInt(p[0], 16) && m.n === parseInt(p[1], 16); });
     }));
 
+// Published state: a passive virtual engine reports the brain owner's values.
+start(true);
+DJ2GO2Touch.Owner.active = false; // the board owns the brain
+DJ2GO2Touch.Commands.present = true;
+values[k(PC, "knob_deck1")] = 0.75; values[k(PC, "knob_mode_deck1")] = 2; values[k(PC, "echo_deck1")] = 1;
+values[k(PC, "phrase_start_deck1")] = 2; values[k(PC, "smart_fade")] = 3;
+F().tick();
+check("passive virtual reports the published state", last(0xBA, 4) === 95 && last(0xBA, 36) === 127 &&
+    last(0xBA, 9) === 2 && last(0xBA, 10) === 1 && last(0xBA, 14) === 2 && last(0xBE, 2) === 3);
+check("passive virtual: knob 0.75 -> 12287 exactly", last(0xBA, 4) * 128 + last(0xBA, 36) === 12287);
+DJ2GO2Touch.Owner.active = true; // active: own JS state wins
+DJ2GO2Touch.leftDeck.knobMode.mode = 1;
+F().tick();
+check("active owner uses its own state, not the published one", last(0xBA, 9) === 1);
+
+start(true);
+values[k("[Master]", "gain")] = 0.5; values[k("[Master]", "headGain")] = 0.25;
+F().tick();
+check("gains: 0.5 -> 8192, 0.25 -> 4096", last(0xBE, 5) * 128 + last(0xBE, 37) === 8192 &&
+    last(0xBE, 6) * 128 + last(0xBE, 38) === 4096);
+
+start(true);
+DJ2GO2Touch.Owner.active = false;
+DJ2GO2Touch.Commands.present = false;
+values[k(PC, "knob_deck1")] = 0.75; values[k(PC, "knob_mode_deck1")] = 2; values[k(PC, "smart_fade")] = 3;
+DJ2GO2Touch.leftDeck.knobMode.knob = 0.25;
+F().tick();
+check("older skin falls back to the own JS state", last(0xBA, 4) * 128 + last(0xBA, 36) === 4096 &&
+    last(0xBA, 9) === 0 && last(0xBA, 10) === 0 && last(0xBA, 14) === 0 && last(0xBE, 2) === DJ2GO2Touch.SmartFade.state());
+
 // No skin: brain_owner never exists.
 start(false);
 F().tick();

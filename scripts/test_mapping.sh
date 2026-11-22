@@ -1,7 +1,6 @@
 #!/bin/bash
-# Runs every tests/mapping/test_*.js under jsc, then the IAC smoke test's offline
-# logic (tests/smoke/test_iac_smoke_logic.py) with the repo's .venv, skipped if
-# there is no .venv. Exit 1 on any FAIL or a missing ALL TESTS PASSED / ALL OK.
+# Runs every tests/mapping/test_*.js under jsc, then every tests/smoke/test_*.py with the repo's .venv, skipped
+# if there is no .venv. Exit 1 on any FAIL or a missing ALL TESTS PASSED / ALL OK.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
@@ -20,20 +19,21 @@ for f in "$TESTS"/test_*.js; do
     fi
 done
 
-SMOKE="$ROOT/tests/smoke/test_iac_smoke_logic.py"
 PY="$ROOT/.venv/bin/python"
-if [ -x "$PY" ]; then
-    # -I: isolated mode, so nothing from the working directory or the environment is imported.
-    out="$("$PY" -I "$SMOKE" 2>&1)"; prc=$?
-    # "restored Smart Fade ..." is smart_fade_check's own report in the restore scenarios.
-    echo "$out" | grep -v -e '^ok ' -e '^ALL OK' -e '^restored Smart Fade'
-    pass=$(echo "$out" | grep -c '^ok ')
-    if [ "$prc" -ne 0 ] || echo "$out" | grep -q '^FAIL' || ! echo "$out" | grep -q '^ALL OK'; then
-        echo "FAILED  $(basename "$SMOKE") ($pass passed)"; rc=1
+for SMOKE in "$ROOT"/tests/smoke/test_*.py; do
+    if [ -x "$PY" ]; then
+        # -I: isolated mode, so nothing from the working directory or the environment is imported.
+        out="$("$PY" -I "$SMOKE" 2>&1)"; prc=$?
+        # "restored Smart Fade ..." is smart_fade_check's own report in the restore scenarios.
+        echo "$out" | grep -v -e '^ok ' -e '^ALL OK' -e '^restored Smart Fade'
+        pass=$(echo "$out" | grep -c '^ok ')
+        if [ "$prc" -ne 0 ] || echo "$out" | grep -q '^FAIL' || ! echo "$out" | grep -q '^ALL OK'; then
+            echo "FAILED  $(basename "$SMOKE") ($pass passed)"; rc=1
+        else
+            echo "ok      $(basename "$SMOKE") ($pass passed)"
+        fi
     else
-        echo "ok      $(basename "$SMOKE") ($pass passed)"
+        echo "skip    $(basename "$SMOKE") (no .venv: python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)"
     fi
-else
-    echo "skip    $(basename "$SMOKE") (no .venv: python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)"
-fi
+done
 exit $rc
