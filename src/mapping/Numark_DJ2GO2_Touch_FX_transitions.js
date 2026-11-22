@@ -274,7 +274,9 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         engine.brake(this.deckNumber, true, factor);
     },
     reset: function() {
-        this.trace("reset (state " + this.state + ")");
+        if (this.state !== null) {
+            this.trace("reset (state " + this.state + ")");
+        }
         if (this.timer) {
             engine.stopTimer(this.timer);
             this.timer = 0;
