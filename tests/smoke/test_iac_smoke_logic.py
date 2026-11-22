@@ -74,5 +74,39 @@ b, ok, t = run(127, [], initial_reply=False)
 results.append(check("no initial LED: inconclusive, zero taps", ok is False and "inconclusive" in t and b.taps == 0))
 b, ok, t = run(127, [("apply", 0.05), ("raise",)])
 results.append(check("interrupt between taps: restored", ok is None and b.state == 127 and b.taps == 3))
+
+# Wire-level forms: LED off as Note Off (velocity 64), on as Note On 0x7F; and Note On velocity 0.
+results.append(check("led_pred accepts 0x8C 34 40 as off", S.led_pred((0x8C, 0x34, 0x40)) and S.led_value((0x8C, 0x34, 0x40)) == 0))
+results.append(check("led 0x9C 34 7F is on", S.led_value((0x9C, 0x34, 0x7F)) == 127))
+results.append(check("led 0x9C 34 00 is off", S.led_value((0x9C, 0x34, 0x00)) == 0))
+results.append(check("led_pred rejects other note/channel", not S.led_pred((0x8D, 0x34, 0x40)) and not S.led_pred((0x8C, 0x35, 0x40))))
+
+# Scripted run where off arrives as Note Off 0x8C 0x34 0x40 and on as 0x9C 0x34 0x7F.
+class WireBus(FakeBus):
+    def __init__(self, state, script):
+        super().__init__(state, script, initial_reply=False)
+        self.raw = [(0.5, self._wire(state))]
+
+    @staticmethod
+    def _wire(v):
+        return (0x9C, 0x34, 0x7F) if v else (0x8C, 0x34, 0x40)
+
+    def sleep(self, seconds):
+        super().sleep(seconds)
+        self.raw += [(t, self._wire(v)) for t, v in self.msgs]
+        self.msgs = []
+
+    def last_led(self, since):
+        vals = [S.led_value(m) for t, m in self.raw if t >= since and S.led_pred(m)]
+        return vals[-1] if vals else None
+
+
+for start in (127, 0):
+    wb = WireBus(start, [])
+    ok, _ = S.smart_fade_check(wb)
+    results.append(check(f"wire forms (Note Off off / Note On on) from {start}: pass, state kept", ok and wb.taps == 2 and wb.state == start))
+wb = WireBus(127, [("apply", 0.05), ("echo",)])
+ok, _ = S.smart_fade_check(wb)
+results.append(check("wire forms, tap 2 not applied: fail, restored", ok is False and wb.state == 127))
 print("ALL OK" if all(results) else "FAILURES")
 sys.exit(0 if all(results) else 1)

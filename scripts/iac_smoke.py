@@ -18,7 +18,7 @@ import rtmidi
 REFRESH = (0x96, 0x00, 0x7F)
 PAD4_PRESS = (0x94, 0x34, 0x7F)
 PAD4_RELEASE = (0x84, 0x34, 0x00)
-LED_STATUS, LED_NOTE = 0x9C, 0x34  # deck 1 pad 4 LED (Smart Fade)
+LED_CHANNEL, LED_NOTE = 12, 0x34  # deck 1 pad 4 LED (Smart Fade); lit = 0x9C .. 7F
 GLOBAL_CC = 0xBE  # cc 3 = brain owner, cc 4 = protocol version
 BAD_CHANNELS = {0, 1, 4, 5, 15}
 
@@ -91,7 +91,7 @@ class Bus:
     def last_led(self, since):
         """Last LED value (0/127) received after `since`, or None."""
         msg = self.latest(led_pred, since)
-        return msg[2] if msg else None
+        return led_value(msg) if msg else None
 
     def close(self):
         self.midi_in.cancel_callback()
@@ -104,7 +104,14 @@ def global_cc(cc):
 
 
 def led_pred(m):
-    return len(m) == 3 and m[0] == LED_STATUS and m[1] == LED_NOTE
+    """Deck 1 pad-4 LED. IAC delivers "off" as Note Off (0x8C 0x34 0x40), "on" as 0x9C 0x34 0x7F."""
+    return (len(m) == 3 and m[0] & 0xF0 in (0x80, 0x90) and m[0] & 0x0F == LED_CHANNEL
+            and m[1] == LED_NOTE)
+
+
+def led_value(m):
+    """Normalise an LED message to 0 (any Note Off, or Note On velocity 0) or 127."""
+    return 0 if m[0] & 0xF0 == 0x80 or m[2] == 0 else 127
 
 
 def tap_pad4(bus):

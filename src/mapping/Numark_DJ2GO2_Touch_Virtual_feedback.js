@@ -6,6 +6,7 @@
 // Protocol v1 (the contract the twin implements). A 14-bit value goes out as
 // the MSB at cc N, then the LSB at cc N+32. Everything is clamped (14-bit to
 // 0..16383, 7-bit to 0..127), sent on change only, polled every 50 ms.
+// LED off may arrive as Note Off (0x8n, any velocity) — receivers must treat 0x8n nn xx and 0x9n nn 00 as off.
 //
 // Per deck: deck 1 on 0xBA, deck 2 on 0xBB.
 //   cc 1/33   tempo fader position, 0..16383 (input scale: 1 - rate parameter)
