@@ -148,29 +148,60 @@ DJ2GO2Touch.PhraseStartButton.prototype = new components.Button({
 
 // ---- Brake Out (keyboard ⌃Q / ⌃P; SAMPLER pad 2 is the knob mode now) ------
 // Construct with options {deckGroup, deckNumber} (midi optional, for a pad LED)
-// and call press(). Press during the outgoing track's last phrase. brakeBeats before the phrase
-// ends it starts Mixxx's vinyl brake, sized so the deck stops on the next
-// phrase's beat 1, where the incoming track drops. Pressed later than that,
-// the brake is shortened to still land on the downbeat. No beat grid: a 1 s
-// brake right away. Press again to cancel (also mid-brake). Lit while armed.
+// and call press(). Press during the outgoing track's last phrase: Mixxx's
+// vinyl brake then stops the deck on the next phrase's beat 1, where the
+// incoming track drops. The brake takes about brakeBeats beats to stop, and a
+// slowing deck covers only about half the ground it would at full speed, so it
+// starts where the travel left equals the brake's travel: about a beat before
+// the phrase ends. Pressed later than that, a shorter (harder) brake still
+// lands on the downbeat. No beat grid: a 1 s brake right away. Press again to
+// cancel (also mid-brake). Lit while armed.
 DJ2GO2Touch.brakeBeats = 2;
-// engine.brake() factor -> time to stop in ms, from the brake filter in Mixxx
-// 2.6 (controllerscriptinterfacelegacy.cpp, 1 ms scratch timer).
-DJ2GO2Touch.brakeTable = [[1, 2413], [3, 1967], [6, 1583], [10, 1291], [15, 1074], [22, 891],
-    [32, 735], [45, 615], [65, 505], [90, 424], [130, 348], [200, 277], [300, 223]];
+// engine.brake() factor -> [factor, ms to stop, travel]. The travel is the
+// distance the deck covers while braking, in ms of full-speed playback (the
+// integral of its rate over the stop time). From Mixxx 2.6's brake filter
+// (controllerscriptinterfacelegacy.cpp brake() and scratchProcess(): an
+// alpha-beta filter on a 1 ms timer that stops the deck below rate 0.01), as
+// simulated by tests/mapping/brake_sim.js with m_rampFactor 0 (the deck's jog
+// never touched in this engine). After a jog touch (0.001) a brake travels up
+// to 1.3 % (14 ms) further.
+DJ2GO2Touch.brakeTable = [[1, 2342, 1092.1], [3, 1923, 949.7], [7, 1470, 772.7], [15, 1061, 590.1],
+    [30, 753, 436.8], [60, 523, 312.9], [120, 361, 220.6], [250, 244, 151.4], [500, 169, 106],
+    [1000, 118, 74.3], [2000, 82, 52.2], [4000, 58, 36.7], [8000, 41, 25.9], [16000, 29, 18.2],
+    [32000, 20, 12.9]];
 
-DJ2GO2Touch.brakeFactor = function(ms) {
-    var t = DJ2GO2Touch.brakeTable;
-    if (ms >= t[0][1]) {
-        return t[0][0];
+// Table column `from` = value -> column `to`, clamped to the table's ends.
+// Interpolates on log scales. The times fall as a power of the factor Mixxx
+// actually uses, 1 + (factor - 1) / 10 = (factor + 9) / 10, so the factor
+// column is taken as log(factor + 9): plain log(factor) is off by up to 15 ms
+// of travel between the first rows.
+DJ2GO2Touch.brakeLookup = function(from, value, to) {
+    var t = DJ2GO2Touch.brakeTable, last = t.length - 1;
+    var key = function(col, v) { return Math.log(col === 0 ? v + 9 : v); };
+    var unkey = function(col, x) { return col === 0 ? Math.exp(x) - 9 : Math.exp(x); };
+    var rising = t[last][from] > t[0][from]; // factors rise down the table, times fall
+    var reached = function(row) { return rising ? value <= row[from] : value >= row[from]; };
+    if (reached(t[0])) {
+        return t[0][to];
     }
-    for (var i = 1; i < t.length; i++) {
-        if (ms >= t[i][1]) { // interpolate on log scales between rows i-1 and i
-            var f = Math.log(ms / t[i - 1][1]) / Math.log(t[i][1] / t[i - 1][1]);
-            return t[i - 1][0] * Math.pow(t[i][0] / t[i - 1][0], f);
+    for (var i = 1; i <= last; i++) {
+        if (reached(t[i])) {
+            var a = t[i - 1], b = t[i];
+            var f = (key(from, value) - key(from, a[from])) / (key(from, b[from]) - key(from, a[from]));
+            return unkey(to, key(to, a[to]) + f * (key(to, b[to]) - key(to, a[to])));
         }
     }
-    return t[t.length - 1][0];
+    return t[last][to];
+};
+
+// Factor for a brake that stops in `ms`.
+DJ2GO2Touch.brakeFactor = function(ms) {
+    return DJ2GO2Touch.brakeLookup(1, ms, 0);
+};
+
+// Factor for a brake that covers `ms` of full-speed playback before it stops.
+DJ2GO2Touch.brakeFactorForTravel = function(ms) {
+    return DJ2GO2Touch.brakeLookup(2, ms, 0);
 };
 
 DJ2GO2Touch.BrakeOut = function(options) {
@@ -216,18 +247,23 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         var bpm = engine.getValue(this.deckGroup, "bpm");
         var b = DJ2GO2Touch.beatPosition(this.deckGroup);
         if (this.target === null || b === null || bpm <= 0) {
-            this.brake(1000);
+            this.brake(DJ2GO2Touch.brakeFactor(1000));
             return;
         }
-        var toGo = this.target - b;
-        if (toGo <= DJ2GO2Touch.brakeBeats) {
-            this.brake(Math.max(toGo, 0.25) * 60000 / bpm);
+        var beatMs = 60000 / bpm;
+        var travel = Math.max(this.target - b, 0) * beatMs; // to beat 1, in ms at full speed
+        var reach = DJ2GO2Touch.brakeLookup(1, DJ2GO2Touch.brakeBeats * beatMs, 2); // a brakeBeats-long brake's travel
+        // Start within half a poll either side of that point, so the brake
+        // stays within 10 ms of brakeBeats long. It is sized to the travel
+        // actually left, so where the poll lands doesn't move the stop.
+        if (travel <= reach + DJ2GO2Touch.pollMs / 2) {
+            this.brake(DJ2GO2Touch.brakeFactorForTravel(travel));
         }
     },
-    brake: function(ms) {
+    brake: function(factor) {
         this.state = "braking";
-        this.deadline = Date.now() + ms + 3000;
-        engine.brake(this.deckNumber, true, DJ2GO2Touch.brakeFactor(ms));
+        this.deadline = Date.now() + DJ2GO2Touch.brakeLookup(0, factor, 1) + 3000;
+        engine.brake(this.deckNumber, true, factor);
     },
     reset: function() {
         if (this.timer) {

@@ -235,16 +235,18 @@ check("brake out: press arms it, pad 2 lit, no brake yet", BO.state === "armed" 
 at(29.5); BO.tick();
 check("brake out: 2.5 beats out, still waiting", brakes.length === 0 && engine.getValue(C1, "play") === 1);
 at(30.0); BO.tick();
-var f2 = DJ2GO2Touch.brakeFactor(1000);
-check("brake out: 2 beats before the phrase, brakes deck 1 over 1000 ms (factor " + f2.toFixed(1) + ")", brakes.length === 1 && brakes[0].deck === 1 && brakes[0].on === true && Math.abs(brakes[0].factor - f2) < 1e-9 && f2 > 15 && f2 < 22 && BO.state === "braking");
+var f2 = DJ2GO2Touch.brakeFactor(1000), reach = DJ2GO2Touch.brakeLookup(1, 1000, 2); // a 2-beat brake's travel
+var waited2 = brakes.length === 0;
+at(32 - reach / 500); BO.tick();                          // the travel left (500 ms a beat) = the brake's
+check("brake out: still waiting 2 beats out; brakes deck 1 over 1000 ms (factor " + f2.toFixed(1) + ") where its " + reach.toFixed(0) + " ms of travel ends on the phrase", waited2 && brakes.length === 1 && brakes[0].deck === 1 && brakes[0].on === true && Math.abs(brakes[0].factor - f2) < 1e-9 && f2 > 15 && f2 < 22 && BO.state === "braking");
 BO.tick();
 check("brake out: only one brake call", brakes.length === 1);
 values[k(C1, "play")] = 0; BO.tick();                     // Mixxx stops the deck at the end of the brake
 check("brake out: deck stopped -> done, pad 2 dark", !BO.state && leds["94:3f"] === 0);
 values[k(C1, "play")] = 1; brakes = [];
 at(63); BO.input(0, 0x3F, 0x7F, 0x94);
-var fLate = DJ2GO2Touch.brakeFactor(500);                // 1 beat left at 120 BPM = 500 ms
-check("brake out (late press, 1 beat left): brakes at once, shortened to 500 ms", brakes.length === 1 && Math.abs(brakes[0].factor - fLate) < 1e-9 && fLate > 45);
+var fLate = DJ2GO2Touch.brakeFactorForTravel(500);       // 1 beat left at 120 BPM = 500 ms of travel
+check("brake out (late press, 1 beat left): brakes at once, a shorter brake that covers the 500 ms left", brakes.length === 1 && Math.abs(brakes[0].factor - fLate) < 1e-9 && fLate > f2 && DJ2GO2Touch.brakeLookup(0, fLate, 1) < 1000);
 BO.input(0, 0x3F, 0x7F, 0x94);
 check("brake out: press during the brake cancels it (brake off), pad dark", brakes.length === 2 && brakes[1].on === false && !BO.state && leds["94:3f"] === 0);
 at(70); BO.input(0, 0x3F, 0x7F, 0x94); BO.input(0, 0x3F, 0x7F, 0x94);
@@ -252,7 +254,8 @@ check("brake out: press again while armed cancels without braking", brakes.lengt
 values[k(C1, "local_bpm")] = 0; BO.input(0, 0x3F, 0x7F, 0x94);
 check("brake out (no grid): 1 s brake right away", brakes.length === 3 && Math.abs(brakes[2].factor - f2) < 1e-9);
 values[k(C1, "play")] = 0; BO.tick(); values[k(C1, "local_bpm")] = 120;
-check("brake factor table: monotonic and clamped", DJ2GO2Touch.brakeFactor(5000) === 1 && DJ2GO2Touch.brakeFactor(100) === 300 && DJ2GO2Touch.brakeFactor(1967) === 3 && DJ2GO2Touch.brakeFactor(700) > DJ2GO2Touch.brakeFactor(800));
+check("brake factor table: monotonic and clamped (by stop time and by travel)", DJ2GO2Touch.brakeFactor(5000) === 1 && DJ2GO2Touch.brakeFactor(5) === 32000 && Math.abs(DJ2GO2Touch.brakeFactor(1923) - 3) < 1e-9 && DJ2GO2Touch.brakeFactor(700) > DJ2GO2Touch.brakeFactor(800) &&
+    DJ2GO2Touch.brakeFactorForTravel(2000) === 1 && DJ2GO2Touch.brakeFactorForTravel(5) === 32000 && DJ2GO2Touch.brakeFactorForTravel(300) > DJ2GO2Touch.brakeFactorForTravel(400));
 
 // Brake Out from the keyboard: ⌃Q / ⌃P set [PhraseCounter],brake_out_deck1/2
 // (Mixxx writes the MIDI-scaled NoteOn value on press, 0 on release)
@@ -264,8 +267,8 @@ engine.setValue("[PhraseCounter]", KB1, 1 / 128);
 check("brake keys: ⌃Q arms deck 1's Brake Out and resets the trigger to 0", BK.outs[1].state === "armed" && engine.getValue("[PhraseCounter]", KB1) === 0 && brakes.length === 0);
 engine.setValue("[PhraseCounter]", KB1, 0);
 check("brake keys: key release does nothing", BK.outs[1].state === "armed");
-at(30); BK.outs[1].tick();
-check("brake keys: deck 1 brakes 2 beats before the phrase", brakes.length === 1 && brakes[0].deck === 1 && brakes[0].on === true && BK.outs[1].state === "braking");
+at(31); BK.outs[1].tick();
+check("brake keys: deck 1 brakes a beat before the phrase (its brake's travel)", brakes.length === 1 && brakes[0].deck === 1 && brakes[0].on === true && BK.outs[1].state === "braking");
 engine.setValue("[PhraseCounter]", KB1, 1 / 128);
 check("brake keys: ⌃Q again mid-brake cancels it", brakes.length === 2 && brakes[1].on === false && !BK.outs[1].state);
 engine.setValue("[PhraseCounter]", KB2, 1 / 128);
