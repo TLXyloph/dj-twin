@@ -241,4 +241,11 @@ check("passive pads 2-4 are inert: knob mode, Phrase Start and Smart Fade unchan
     !O().active && kmL.mode === modeBefore && DJ2GO2Touch.PhraseStart.armed === null &&
     DJ2GO2Touch.SmartFade.enabled === sfBefore && JSON.stringify(values) === snap);
 
+// Jog Note On with value 0 is a release, on an active engine too.
+start(1); skinUp();
+var nScr = scratch.length;
+DJ2GO2Touch.leftDeck.wheelTouch(0, 0x06, 0x00, 0x90, "[Channel1]");
+check("active: jog Note On value 0 -> scratchDisable(1), no scratchEnable",
+    scratch.length === nScr && scratchOff.indexOf(1) !== -1);
+
 finish();

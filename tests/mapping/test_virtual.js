@@ -130,6 +130,13 @@ check("releases pass the gate while passive (CUE Note Off, jog-touch Note Off); 
 start(); skinUp();
 engine.setValue(PC, "brain_owner", 1);
 V().command(6, 0x01, 0, 0x96);
+start(); skinUp();
+engine.setValue(PC, "brain_owner", 1);   // passive
+var nEnable = scratch.length;
+scratchOff = [];
+L().wheelTouch(0, 0x06, 0x00, 0x90, G1); // jog released as Note On, value 0
+check("passive: jog Note On value 0 is a release (scratchDisable, no scratchEnable)",
+    scratch.length === nEnable && scratchOff.indexOf(1) !== -1);
 check("take-over needs value > 0", owner() === 1 && !O().active);
 
 // ---- XML -------------------------------------------------------------------------------

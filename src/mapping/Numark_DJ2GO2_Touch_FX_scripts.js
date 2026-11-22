@@ -340,7 +340,7 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
     });
 
     this.wheelTouch = function(channel, control, value, status, _group) {
-        if ((status & 0xF0) === 0x90) {
+        if ((status & 0xF0) === 0x90 && value > 0) { // Note On with value 0 is a release
             var alpha = 1.0/8;
             var beta = alpha/32;
             engine.scratchEnable(script.deckFromGroup(this.currentDeck), DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
