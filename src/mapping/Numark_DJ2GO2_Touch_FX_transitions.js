@@ -265,13 +265,13 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         var beatMs = 60000 / bpm;
         var travel = Math.max(this.target - b, 0) * beatMs; // to beat 1, in ms at full speed
         var reach = DJ2GO2Touch.brakeLookup(1, DJ2GO2Touch.brakeBeats * beatMs, 2); // a brakeBeats-long brake's travel
-        // Start within half a poll either side of that point, so the brake
-        // stays within 10 ms of brakeBeats long. It is sized to the travel
-        // actually left, so where the poll lands doesn't move the stop.
         if (DJ2GO2Touch.brakeTrace && Math.floor(b) !== this.lastTraceBeat) {
             this.lastTraceBeat = Math.floor(b);
             this.trace("armed: travel " + travel.toFixed(0) + " ms, reach " + reach.toFixed(0) + " ms");
         }
+        // Start within half a poll either side of that point, so the brake
+        // stays within 10 ms of brakeBeats long. It is sized to the travel
+        // actually left, so where the poll lands doesn't move the stop.
         if (travel <= reach + DJ2GO2Touch.pollMs / 2) {
             this.brake(DJ2GO2Touch.brakeFactorForTravel(travel));
         }
@@ -295,8 +295,10 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
     },
 });
 
-// TEMPORARY trace to diagnose ⌃Q live (2026-11-21): one log line per press,
-// brake start and stop, with the beat position. Set brakeTrace false to silence.
+// Debug trace, off by default (it found the 2026-11-21 re-press bug): set true to
+// log each press, the armed countdown (one line a beat) and each brake/stop with
+// the beat position. It uses console.error because Mixxx drops a script's
+// console.log unless started with --controller-debug.
 DJ2GO2Touch.brakeTrace = false;
 DJ2GO2Touch.BrakeOut.prototype.trace = function(what) {
     if (!DJ2GO2Touch.brakeTrace) {

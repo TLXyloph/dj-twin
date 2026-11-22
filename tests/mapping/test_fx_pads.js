@@ -253,8 +253,8 @@ at(70); BO.input(0, 0x3F, 0x7F, 0x94); fakeNow += 4400; BO.input(0, 0x3F, 0x7F, 
 check("brake out: a second press 4.4 s later while armed is ignored (still armed, no brake)", brakes.length === 2 && BO.state === "armed");
 fakeNow += 401; BO.input(0, 0x3F, 0x7F, 0x94);
 check("brake out: presses 401 ms apart are not a double-tap (still armed)", brakes.length === 2 && BO.state === "armed");
-fakeNow += 399; BO.input(0, 0x3F, 0x7F, 0x94);
-check("brake out: double-tap (two presses within 400 ms) while armed cancels without braking", brakes.length === 2 && !BO.state);
+fakeNow += 400; BO.input(0, 0x3F, 0x7F, 0x94);
+check("brake out: double-tap (two presses within 400 ms, boundary included) while armed cancels without braking", brakes.length === 2 && !BO.state);
 fakeNow += 1000;
 values[k(C1, "local_bpm")] = 0; BO.input(0, 0x3F, 0x7F, 0x94);
 check("brake out (no grid): 1 s brake right away", brakes.length === 3 && Math.abs(brakes[2].factor - f2) < 1e-9);
