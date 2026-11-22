@@ -68,6 +68,11 @@ the gain CCs exist.
   - LED off = `0x8n nn xx` or `0x9n nn 00`. An LED's input status is `(ch − 8) & 0x0F`.
   - 14-bit state = MSB at cc N, then LSB at cc N+32. Combine on the LSB.
   - State CCs as in protocol v1, plus global cc 5/37 master gain and cc 6/38 headphone gain.
+  - **Global cc 7 = brain state valid** (added in the brain-commands final fix wave).
+    - Follow and draw per-deck cc 4/36, 9, 10 and 14 and global cc 2 only while cc 7 = 1.
+    - While cc 7 = 0, keep the last values, don't let the knob follow, and show `brain state: stale` in STATE.
+  - A passive Mixxx engine drops releases for presses it didn't accept, so the startup releases are harmless while the
+    board owns the brain.
   - Draw SAMPLER pads 2–4 from cc 9 (0 dark, 1 lit, 2 blink every 250 ms), cc 14 (≠ 0 lit) and global cc 2 (≠ 0 lit).
   - Global cc 4 ≠ 1 → STATE warning `protocol mismatch`.
 - **Timing and feel values** (starting points; tune by ear with the user):
