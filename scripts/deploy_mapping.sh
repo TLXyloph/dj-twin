@@ -1,0 +1,17 @@
+#!/bin/bash
+# Deploys src/mapping/* into Mixxx's controllers dir. Usage: deploy_mapping.sh [--dry-run]
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DEST="$HOME/Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx/controllers"
+BACKUP="$HOME/Mixxx-2.5.6-backup-2026-10-31/pre-iac-virtual-2026-11-21"
+DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
+
+if pgrep -fl -i mixxx >/dev/null; then echo "Mixxx is running"; exit 2; fi
+
+if [ "$DRY" = 1 ]; then
+    [ -d "$BACKUP" ] || echo "would back up $DEST -> $BACKUP"
+    for f in "$ROOT"/src/mapping/*; do echo "would copy $f -> $DEST/"; done
+    exit 0
+fi
+[ -d "$BACKUP" ] || { mkdir -p "$BACKUP"; cp -R "$DEST/." "$BACKUP/"; echo "backed up to $BACKUP"; }
+for f in "$ROOT"/src/mapping/*; do cp "$f" "$DEST/"; echo "copied $(basename "$f")"; done

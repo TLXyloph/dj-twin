@@ -1,0 +1,51 @@
+// Shared engine/midi stubs for mapping tests under JavaScriptCore.
+// Usage in a test: var SYS = arguments[0], SRC = arguments[1];
+//                  load(arguments[2] + "/stubs.js"); loadBrain(SYS, SRC);
+var values = {}, conns = {}, leds = {}, fails = 0, timers = [], stopped = [], brakes = [];
+var stCalls = [], sent = [], sysex = 0, scratch = [];
+var k = function(g, c) { return g + "," + c; };
+var fakeNow = 1000;
+Date.now = function() { return fakeNow; };
+var console = { log: print, warn: print, error: print };
+
+var engine = {
+    getValue: function(g, c) { return values[k(g, c)] || 0; },
+    setValue: function(g, c, v) {
+        values[k(g, c)] = v;
+        (conns[k(g, c)] || []).forEach(function(cb) { cb(v, g, c); });
+    },
+    getParameter: function(g, c) { return engine.getValue(g, c); },
+    setParameter: function(g, c, v) { engine.setValue(g, c, v); },
+    makeConnection: function(g, c, cb) {
+        var key = k(g, c);
+        (conns[key] = conns[key] || []).push(cb);
+        return { isConnected: true,
+            disconnect: function() { conns[key] = (conns[key] || []).filter(function(f) { return f !== cb; }); this.isConnected = false; },
+            trigger: function() { cb(engine.getValue(g, c), g, c); } };
+    },
+    softTakeover: function(g, c, on) { stCalls.push({key: k(g, c), on: on, value: engine.getValue(g, c)}); }, softTakeoverIgnoreNextValue: function() {},
+    scratchEnable: function() { scratch.push(Array.prototype.slice.call(arguments)); }, scratchDisable: function() {}, isScratching: function() { return false; },
+    scratchTick: function() {},
+    beginTimer: function(ms, fn, oneShot) { timers.push({ms: ms, fn: fn, oneShot: !!oneShot}); return timers.length; },
+    stopTimer: function(id) { stopped.push(id); },
+    brake: function(deck, on, factor) { brakes.push({deck: deck, on: on, factor: factor}); },
+};
+var midi = {
+    sendShortMsg: function(s, n, v) { sent.push({s: s, n: n, v: v}); leds[s.toString(16) + ":" + n.toString(16)] = v; },
+    sendSysexMsg: function() { sysex++; },
+};
+
+function check(name, cond) { print((cond ? "PASS " : "FAIL ") + name); if (!cond) { fails++; } }
+function finish() { print(fails === 0 ? "ALL TESTS PASSED" : fails + " TEST(S) FAILED"); }
+
+// Later tasks append to MAPPING_SCRIPTS (XML order).
+var SYS_SCRIPTS = ["common-controller-scripts.js", "lodash.mixxx.js", "midi-components-0.0.js"];
+var MAPPING_SCRIPTS = [
+    "Numark_DJ2GO2_Touch_FX_scripts.js",
+    "Numark_DJ2GO2_Touch_FX_transitions.js",
+    "Numark_DJ2GO2_Touch_FX_knobmode.js",
+];
+function loadBrain(SYS, SRC) {
+    SYS_SCRIPTS.forEach(function(f) { load(SYS + "/" + f); });
+    MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
+}
