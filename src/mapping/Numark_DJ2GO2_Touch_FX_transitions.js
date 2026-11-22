@@ -154,9 +154,13 @@ DJ2GO2Touch.PhraseStartButton.prototype = new components.Button({
 // slowing deck covers only about half the ground it would at full speed, so it
 // starts where the travel left equals the brake's travel: about a beat before
 // the phrase ends. Pressed later than that, a shorter (harder) brake still
-// lands on the downbeat. No beat grid: a 1 s brake right away. Press again to
-// cancel (also mid-brake). Lit while armed.
+// lands on the downbeat. No beat grid: a 1 s brake right away. Lit while armed.
+// Once armed, another press is ignored: nothing shows on screen while it waits
+// (about a phrase), and a second press out of doubt used to cancel it. To
+// cancel, double-tap (two presses within brakeDoubleTapMs). A press during the
+// brake itself cancels it at once (the deck plays on).
 DJ2GO2Touch.brakeBeats = 2;
+DJ2GO2Touch.brakeDoubleTapMs = 400;
 // engine.brake() factor -> [factor, ms to stop, travel]. The travel is the
 // distance the deck covers while braking, in ms of full-speed playback (the
 // integral of its rate over the stop time). From Mixxx 2.6's brake filter
@@ -220,11 +224,16 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
     },
     press: function() {
         this.trace("press (state " + this.state + ")");
+        var now = Date.now();
+        var doubleTap = this.lastPressAt !== undefined && now - this.lastPressAt <= DJ2GO2Touch.brakeDoubleTapMs;
+        this.lastPressAt = now;
         if (this.state === "braking") {
             engine.brake(this.deckNumber, false);
             this.reset();
         } else if (this.state === "armed") {
-            this.reset();
+            if (doubleTap) {
+                this.reset();
+            }
         } else if (engine.getValue(this.deckGroup, "play")) {
             this.target = DJ2GO2Touch.nextPhraseBoundary(this.deckGroup);
             this.state = "armed";
@@ -288,7 +297,7 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
 
 // TEMPORARY trace to diagnose ⌃Q live (2026-11-21): one log line per press,
 // brake start and stop, with the beat position. Set brakeTrace false to silence.
-DJ2GO2Touch.brakeTrace = true;
+DJ2GO2Touch.brakeTrace = false;
 DJ2GO2Touch.BrakeOut.prototype.trace = function(what) {
     if (!DJ2GO2Touch.brakeTrace) {
         return;
