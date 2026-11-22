@@ -224,12 +224,18 @@ O().onChange(0);                         // stale: the owner is 2 again
 check("onChange uses the current owner: stale 0 delivered while owner is 2 -> brain stays up, no claim write",
     O().active === true && owner() === 2 && !wrote);
 
-// Stand-down ends this engine's scratch.
+// Stand-down ends this engine's scratch, and only that: engine.isScratching
+// reads the shared scratch2_enable, which the other engine's scratch sets too.
 start(2); skinUp();
-engine.scratchEnable(1, 720, 33 + 1 / 3, 1 / 8, 1 / 256);
+DJ2GO2Touch.leftDeck.wheelTouch(0, 0x06, 0x7F, 0x90, "[Channel1]");   // this engine's jog touch
 engine.setValue(PC, "brain_owner", 1);   // the board claims
 check("stand-down ends this engine's scratch (scratchDisable(1), no longer scratching)",
     !O().active && scratchOff.indexOf(1) !== -1 && scratching[1] === false);
+start(2); skinUp();
+engine.scratchEnable(1, 236, 33 + 1 / 3, 1 / 8, 1 / 256);   // the board's engine scratches deck 1
+engine.setValue(PC, "brain_owner", 1);   // the board claims
+check("stand-down leaves a scratch this engine did not start (no scratchDisable(1), deck 1 still scratching)",
+    !O().active && scratchOff.indexOf(1) === -1 && scratching[1] === true);
 
 // Passive pads 2-4 are inert.
 start(1); skinUp();

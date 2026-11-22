@@ -25,6 +25,9 @@ var DJ2GO2Touch = {};
 // Jog wheel resolution (intervals per revolution) given to scratchEnable; 236 is
 // the DJ2GO2 hardware, a virtual controller can set its own.
 DJ2GO2Touch.jogIntervalsPerRev = 236;
+// deck -> this engine's jog touch started a scratch that it hasn't ended yet
+// (Owner.brainDown ends only those; scratch2_enable is shared by all engines).
+DJ2GO2Touch.scratchedHere = {};
 
 DJ2GO2Touch.ControllerStatusSysex = [0xF0, 0x00, 0x01, 0x3F, 0x3C, 0x48, 0xF7];
 DJ2GO2Touch.padsPerDeck = 4;
@@ -351,12 +354,15 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
     });
 
     this.wheelTouch = function(channel, control, value, status, _group) {
+        var deck = script.deckFromGroup(this.currentDeck);
         if ((status & 0xF0) === 0x90 && value > 0) { // Note On with value 0 is a release
             var alpha = 1.0/8;
             var beta = alpha/32;
-            engine.scratchEnable(script.deckFromGroup(this.currentDeck), DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
+            engine.scratchEnable(deck, DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
+            DJ2GO2Touch.scratchedHere[deck] = true;
         } else {
-            engine.scratchDisable(script.deckFromGroup(this.currentDeck));
+            engine.scratchDisable(deck);
+            DJ2GO2Touch.scratchedHere[deck] = false;
         }
     };
 

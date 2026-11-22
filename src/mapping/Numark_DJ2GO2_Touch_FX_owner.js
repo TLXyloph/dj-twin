@@ -33,9 +33,12 @@
 // the board runs its brain (counter and brake keys included), the virtual
 // stays down and says why once in the log.
 //
-// Mixxx may not call an engine's own connection for that engine's own write
-// (the test stubs do), so every write here is followed by a direct brainUp().
-// brainUp() and brainDown() are idempotent, so an echoed callback is harmless.
+// Mixxx 2.6 calls an engine's connections for that engine's own writes too
+// (ControlObjectScript::slotValueChanged ignores the setter), but queued: the
+// callback runs after the current script call returns (the test stubs call it
+// at once). So every write here is followed by a direct brainUp(), which puts
+// the brain up now; brainUp() and brainDown() are idempotent, so the echoed
+// callback is harmless.
 
 DJ2GO2Touch.Owner = {
     id: 1,          // 1 = board, 2 = virtual device (its adapter sets 2)
@@ -126,7 +129,7 @@ DJ2GO2Touch.Owner.claim = function() {
     if (!this.skin || !this.conn) {
         return false;
     }
-    this.cancelReclaim(); // our own write may not come back through onChange
+    this.cancelReclaim(); // now: our own write's onChange (which cancels it too) is queued
     engine.setValue(this.group, this.key, this.id);
     this.brainUp();
     return true;
@@ -188,11 +191,14 @@ DJ2GO2Touch.Owner.brainDown = function() {
     if (DJ2GO2Touch.PhraseStart.armed) {
         DJ2GO2Touch.PhraseStart.disarm();
     }
-    // A jog touch held across the hand-over would keep scratching (the release
-    // goes to the new owner); end it, so the deck is not held.
+    // A jog touch held across the hand-over would keep the deck held until its
+    // release arrives; end it now. Only the scratches this engine started:
+    // engine.isScratching() reads the shared scratch2_enable, so it would end
+    // the other engine's scratch too.
     [1, 2].forEach(function(d) {
-        if (engine.isScratching(d)) {
+        if (DJ2GO2Touch.scratchedHere[d]) {
             engine.scratchDisable(d);
+            DJ2GO2Touch.scratchedHere[d] = false;
         }
     });
     this.active = false;
