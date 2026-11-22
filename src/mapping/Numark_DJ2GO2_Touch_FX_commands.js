@@ -31,9 +31,11 @@
 // Commands: only the brain owner connects them (Owner.brainUp), and runs them
 // through the same brain code as the pads and the knob. A handler acts only on
 // a value above 0, then writes 0 back; that 0 comes back and is ignored, as is
-// the 0 a skin re-load writes. A command written while nobody owns the brain
-// is not acted on later: connecting doesn't fire, only a new write does (the
-// skin's controls emit on every write, even of the same value).
+// the 0 a skin re-load writes. So a command is never handled twice; this
+// assumes Mixxx delivers queued script callbacks in order, on the controller
+// thread. A command written while nobody owns the brain is not acted on
+// later: connecting doesn't fire, only a new write does (the skin's controls
+// emit on every write, even of the same value).
 //
 // State: the owner's counter tick (updateCounters, 40 ms) publishes it. Each
 // value is read back from its control and written only if it differs, not
