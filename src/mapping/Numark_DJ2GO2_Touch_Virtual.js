@@ -93,9 +93,12 @@ DJ2GO2Touch.Virtual.headGain = DJ2GO2Touch.Virtual.mixerFader("headGain");
 //   note 0x00, value > 0: refresh. The twin started after Mixxx, or restarted,
 //     so resend every light (and, with Feedback, every state value). Without
 //     Feedback, re-trigger every deck component's output.
-//   note 0x01: take over the brain. Lights already mirror while passive, so
-//     only the state needs a refresh, and only if the claim was taken (it is
-//     ignored without the skin).
+//   note 0x01: take over the brain. While passive, the pad 2-4 lights and the
+//     brain's state values (Numark_DJ2GO2_Touch_Virtual_feedback.js, marked *)
+//     showed this engine's idle brain, not the board's; the other lights follow
+//     Mixxx controls and were right. So a taken claim refreshes every light and
+//     value. A claim is ignored without the skin, or with a skin that lacks
+//     brain_owner: nothing changed, no refresh.
 DJ2GO2Touch.Virtual.command = function(_channel, control, value, _status, _group) {
     var feedback = DJ2GO2Touch.Feedback;
     if (control === 0x00 && value > 0) {

@@ -12,21 +12,28 @@
 //   cc 1/33   tempo fader position, 0..16383 (input scale: 1 - rate parameter)
 //   cc 2/34   bpm x 50
 //   cc 3/35   time left, in 0.1 s (0 with no track)
-//   cc 4/36   deck knob, 0..16383
+//   cc 4/36   deck knob, 0..16383 *
 //   cc 5      key (0..24)
 //   cc 6      phrase + 64
 //   cc 7      bar
 //   cc 8      beat
-//   cc 9      knob mode (0 smart, 1 filter, 2 echo)
-//   cc 10     echo state (0 idle, 1 engaged, 2 kill pending, 3 cut)
+//   cc 9      knob mode (0 smart, 1 filter, 2 echo) *
+//   cc 10     echo state (0 idle, 1 engaged, 2 kill pending, 3 cut) *
 //   cc 11     stem count
 //   cc 12     track loaded
-//   cc 14     Phrase Start (0 none, 1 this deck is the source, 2 this deck starts)
+//   cc 14     Phrase Start (0 none, 1 this deck is the source, 2 this deck starts) *
 // Global on 0xBE:
 //   cc 1/33   crossfader, 0..16383
-//   cc 2      Smart Fade (0 off, 1 idle, 2 blending, 3 gliding, 4 yielded)
+//   cc 2      Smart Fade (0 off, 1 idle, 2 blending, 3 gliding, 4 yielded) *
 //   cc 3      brain owner (0 none or no skin, 1 hardware, 2 virtual)
 //   cc 4      protocol version = 1
+// * Valid only while global cc 3 = 2. These come from this engine's own JS
+//   state, not from Mixxx controls, and this engine's brain is idle while the
+//   board owns it: then they hold this engine's own values (idle, or left over
+//   from when it last owned the brain), not the board's. The same goes for the
+//   pad 2-4 lights (knob mode, Phrase Start, Smart Fade: 0x9C/0x9D notes
+//   0x32-0x34). Everything else reads Mixxx controls and is valid whoever owns
+//   the brain.
 //
 // 0xBA/0xBB/0xBE are output-only channels, so these go straight to
 // midi.sendShortMsg: only the components' LED sends are remapped.
