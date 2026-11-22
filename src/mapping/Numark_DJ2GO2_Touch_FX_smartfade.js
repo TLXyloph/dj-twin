@@ -30,7 +30,7 @@ DJ2GO2Touch.SmartFade = {
     fromDeck: null,      // deck the fader last rested on
     glide: null,
     glideTimer: 0,
-    yielded: false,      // someone else changed the incoming tempo: no more glide this transition
+    yielded: false,      // someone else changed either deck's tempo: no more glide this transition
     buttons: [],
     connections: [],
 };
@@ -134,7 +134,8 @@ DJ2GO2Touch.SmartFade.start = function(t) {
     if (matched && gap > 0.05 && gap <= this.maxGlidePct) {
         this.glide = {from: from, to: to, mult: mult, startBpm: startBpm, endBpm: endBpm,
             target: startBpm, done: false,
-            lastBpm: engine.getValue("[Channel" + to + "]", "bpm")};
+            lastBpm: engine.getValue("[Channel" + to + "]", "bpm"),
+            lastFromBpm: startBpm};
     }
 };
 
@@ -187,9 +188,16 @@ DJ2GO2Touch.SmartFade.glideTick = function() {
     }
     var fromG = "[Channel" + g.from + "]", toG = "[Channel" + g.to + "]";
     var now = engine.getValue(toG, "bpm");
-    // Our own writes are tracked in lastBpm; anything else (a tempo fader,
-    // SYNC, the on screen slider) means the user is driving: stand down.
-    if (Math.abs(now - g.lastBpm) > 0.01) {
+    var synced = engine.getValue(fromG, "sync_enabled") && engine.getValue(toG, "sync_enabled");
+    // Our own writes are tracked in lastBpm (incoming deck) and lastFromBpm
+    // (outgoing deck); anything else (a tempo fader, SYNC, the on screen
+    // slider) on either deck means the user is driving: stand down (spec §2
+    // item 7). With SYNC on both decks the outgoing deck follows our writes to
+    // the incoming one, so only the incoming deck tells; a change on the
+    // outgoing deck reaches the incoming one through SYNC.
+    var fromTouched = !synced && g.lastFromBpm !== null &&
+        Math.abs(engine.getValue(fromG, "bpm") - g.lastFromBpm) > 0.01;
+    if (Math.abs(now - g.lastBpm) > 0.01 || fromTouched) {
         this.yielded = true;
         this.stopGlide();
         return;
@@ -207,8 +215,11 @@ DJ2GO2Touch.SmartFade.glideTick = function() {
     // With SYNC on both decks, one change moves both; otherwise move both.
     engine.setValue(toG, "bpm", next * g.mult);
     g.lastBpm = next * g.mult;
-    if (!(engine.getValue(fromG, "sync_enabled") && engine.getValue(toG, "sync_enabled"))) {
+    if (synced) {
+        g.lastFromBpm = null; // SYNC moves it: not ours to track until we write it again
+    } else {
         engine.setValue(fromG, "bpm", next);
+        g.lastFromBpm = next;
     }
 };
 

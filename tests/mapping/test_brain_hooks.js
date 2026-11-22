@@ -54,6 +54,30 @@ engine.setValue("[Master]", "crossfader", 0.9);
 check("glide: new transition glides again",
     SF().yielded === false && SF().glide !== null && SF().glide.to === 1);
 
+// Without SYNC the glide writes both decks, so a tempo change on the outgoing
+// deck (deck 1 here) is someone else driving too (spec §2 item 7).
+var bpm1 = function() { return values[k("[Channel1]", "bpm")]; };
+function setupNoSync() {
+    setup();
+    values[k("[Channel1]", "sync_enabled")] = 0; values[k("[Channel2]", "sync_enabled")] = 0;
+}
+setupNoSync();
+for (i = 0; i < 10; i++) {
+    engine.setValue("[Master]", "crossfader", 0.3 + 0.03 * i);
+    SF().glideTick();
+}
+var ownWrites = SF().yielded === false && SF().state() === 3 && bpm1() > 120 && Math.abs(bpm1() - bpm2()) < 1e-9;
+values[k("[Channel1]", "bpm")] += 0.5;   // the outgoing deck's tempo fader
+var moved = bpm1();
+SF().glideTick();
+check("glide without SYNC: own writes to both decks never yield; a change on the outgoing deck yields, and it is no longer written",
+    ownWrites && SF().yielded === true && SF().state() === 4 && SF().glide === null && bpm1() === moved);
+setupNoSync();
+values[k("[Channel1]", "bpm")] = 119;    // touched before the glide's first write
+SF().glideTick();
+check("glide without SYNC: an outgoing-deck change before the first write yields too",
+    SF().yielded === true && bpm1() === 119);
+
 setup();
 SF().setEnabled(false);
 check("state: 0 when disabled", SF().state() === 0);
