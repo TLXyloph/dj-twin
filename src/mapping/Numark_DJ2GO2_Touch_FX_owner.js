@@ -29,6 +29,9 @@
 //     first. The board never takes an unowned brain, only at skin-up.
 // Without the skin there is no brain_owner to agree on: the board runs Smart
 // Fade and the knob modes from init() as before, and the virtual stays down.
+// The same goes for an older LateNightPhrase that doesn't declare brain_owner:
+// the board runs its brain (counter and brake keys included), the virtual
+// stays down and says why once in the log.
 //
 // Mixxx may not call an engine's own connection for that engine's own write
 // (the test stubs do), so every write here is followed by a direct brainUp().
@@ -38,29 +41,43 @@ DJ2GO2Touch.Owner = {
     id: 1,          // 1 = board, 2 = virtual device (its adapter sets 2)
     active: false,  // this engine runs the brain
     skin: false,    // the skin is up: brain_owner and the brake key controls exist
-    conn: null,     // connection to brain_owner, made once the skin is up
+    conn: null,     // connection to brain_owner, made once the skin is up (null: no brain_owner)
     reclaimMs: 1000,  // virtual: wait this long before taking an unowned brain
     reclaimTimer: 0,
     group: "[PhraseCounter]",
     key: "brain_owner",
 };
 
+// brain_owner, or 0 if it doesn't exist (no skin, or a skin without it): Mixxx
+// logs "Unknown control" on every read of a missing control.
 DJ2GO2Touch.Owner.owner = function() {
-    return engine.getValue(this.group, this.key);
+    return this.conn ? engine.getValue(this.group, this.key) : 0;
 };
 
-// Called by startCounters once it finds the skin.
+// Called by startCounters once it finds the skin. Connect first: the
+// connection is also how this engine learns whether brain_owner exists.
 DJ2GO2Touch.Owner.onSkin = function() {
     this.skin = true;
+    if (!this.conn) {
+        // Mixxx returns undefined for a control that doesn't exist.
+        this.conn = engine.makeConnection(this.group, this.key, this.onChange.bind(this)) || null;
+    }
+    if (!this.conn) {
+        // Nothing to agree on. A write to the missing control would do nothing,
+        // so a claim would start a second brain next to the board's.
+        if (this.id === 1) {
+            this.brainUp();
+        } else {
+            console.warn("DJ2GO2 Touch (Virtual): skin lacks [PhraseCounter],brain_owner" +
+                " \u2014 virtual brain stays off");
+        }
+        return;
+    }
     var now = this.owner();
     // The board always takes it. The virtual takes it if nobody has it, or if
     // it is already its own (left over from an engine that never released it).
     if (this.id === 1 || now === 0 || now === this.id) {
         this.claim();
-    }
-    if (!this.conn) {
-        // Mixxx returns undefined for a control that doesn't exist.
-        this.conn = engine.makeConnection(this.group, this.key, this.onChange.bind(this)) || null;
     }
 };
 
@@ -94,13 +111,13 @@ DJ2GO2Touch.Owner.cancelReclaim = function() {
 };
 
 // Take the brain: the board at skin-up, the virtual on the twin's take-over
-// command (or after the brain was left unowned). Without the skin there is no
-// brain_owner to tell the board, so the board keeps running its brain and a
-// second one must not start. Returns true if this engine now owns the brain,
-// false if the claim was ignored (no skin), so the virtual's take-over
-// command knows whether to refresh the twin.
+// command (or after the brain was left unowned). Without the skin, or with a
+// skin that lacks brain_owner, there is no brain_owner to tell the board, so
+// the board keeps running its brain and a second one must not start. Returns
+// true if this engine now owns the brain, false if the claim was ignored, so
+// the virtual's take-over command knows whether to refresh the twin.
 DJ2GO2Touch.Owner.claim = function() {
-    if (!this.skin) {
+    if (!this.skin || !this.conn) {
         return false;
     }
     this.cancelReclaim(); // our own write may not come back through onChange
@@ -167,11 +184,12 @@ DJ2GO2Touch.Owner.brainDown = function() {
 // brain_owner back if this engine holds it.
 DJ2GO2Touch.Owner.release = function() {
     this.cancelReclaim();
+    var mine = this.owner() === this.id; // read while connected: 0 without brain_owner
     if (this.conn) {
         this.conn.disconnect();
         this.conn = null;
     }
-    if (this.skin && this.owner() === this.id) {
+    if (mine) {
         engine.setValue(this.group, this.key, 0);
     }
 };

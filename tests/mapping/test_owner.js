@@ -175,6 +175,32 @@ engine.setValue(PC, "brain_owner", 2);    // ...then the active virtual's re-ass
 check("board (passive): skin re-load 0, then the virtual's re-assert 2 -> stays passive, never takes an unowned brain",
     passiveWait && !O().active && owner() === 2 && fadeConns() === 0 && !counting() && keyConns() === 0);
 
+// ---- A skin without brain_owner (I3) ------------------------------------------
+// An older LateNightPhrase declares [PhraseCounter],enabled but not
+// brain_owner: there is nothing to agree on, so only the board runs a brain.
+var warned = [], warn = console.warn;
+console.warn = function(msg) { warned.push(msg); };
+start(2);
+missing[k(PC, "brain_owner")] = true;
+warned = [];                              // reloading the components library warns once (new Deck())
+skinUp();
+var vPassive = !O().active && fadeConns() === 0 && !counting() && counterTimers() === 0 && keyConns() === 0;
+var tookOver = O().claim();               // the twin's take-over command
+var reads = O().owner();                  // the feedback tick's owner read
+check("virtual, skin without brain_owner: stays passive (also on take-over), one warning, brain_owner only probed once",
+    vPassive && tookOver === false && !O().active && fadeConns() === 0 && keyConns() === 0 &&
+    warned.length === 1 && warned[0].indexOf("brain_owner") !== -1 &&
+    reads === 0 && unknown.join() === "connect [PhraseCounter],brain_owner");
+start(1);
+missing[k(PC, "brain_owner")] = true;
+warned = [];
+skinUp();
+var boardUp = O().active && counting() && keyConns() === 2 && fadeConns() === 1;
+DJ2GO2Touch.shutdown();                   // release() must not read or write it either
+check("board, skin without brain_owner: keeps its brain up (counter, brake keys, Smart Fade), no warning, brain_owner only probed once",
+    boardUp && warned.length === 0 && unknown.join() === "connect [PhraseCounter],brain_owner");
+console.warn = warn;
+
 // ---- A passive engine leaves the board alone; shutdown -----------------------
 start(1); skinUp(); DJ2GO2Touch.shutdown();
 var released = owner() === 0 && !O().active;

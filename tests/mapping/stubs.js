@@ -3,14 +3,23 @@
 //                  load(arguments[2] + "/stubs.js"); loadBrain(SYS, SRC);
 var values = {}, conns = {}, leds = {}, fails = 0, timers = [], stopped = [], brakes = [];
 var stCalls = [], sent = [], sysex = 0, scratch = [];
+// Opt-in: controls that don't exist in this Mixxx, keyed k(g, c) -> true (e.g.
+// an older skin without brain_owner). As in Mixxx, reads give 0, writes do
+// nothing and makeConnection returns undefined; each access is logged in
+// `unknown` (Mixxx warns "Unknown control" every time). reloadMapping clears both.
+var missing = {}, unknown = [];
 var k = function(g, c) { return g + "," + c; };
 var fakeNow = 1000;
 Date.now = function() { return fakeNow; };
 var console = { log: print, warn: print, error: print };
 
 var engine = {
-    getValue: function(g, c) { return values[k(g, c)] || 0; },
+    getValue: function(g, c) {
+        if (missing[k(g, c)]) { unknown.push("get " + k(g, c)); return 0; }
+        return values[k(g, c)] || 0;
+    },
     setValue: function(g, c, v) {
+        if (missing[k(g, c)]) { unknown.push("set " + k(g, c)); return; }
         values[k(g, c)] = v;
         (conns[k(g, c)] || []).forEach(function(cb) { cb(v, g, c); });
     },
@@ -18,6 +27,7 @@ var engine = {
     setParameter: function(g, c, v) { engine.setValue(g, c, v); },
     makeConnection: function(g, c, cb) {
         var key = k(g, c);
+        if (missing[key]) { unknown.push("connect " + key); return undefined; }
         (conns[key] = conns[key] || []).push(cb);
         return { isConnected: true,
             disconnect: function() { conns[key] = (conns[key] || []).filter(function(f) { return f !== cb; }); this.isConnected = false; },
@@ -57,6 +67,6 @@ function loadBrain(SYS, SRC) {
 // this reloads only the mapping files. fails (the test tally) is kept.
 function reloadMapping(SRC) {
     values = {}; conns = {}; leds = {}; timers = []; stopped = []; brakes = [];
-    stCalls = []; sent = []; sysex = 0; scratch = [];
+    stCalls = []; sent = []; sysex = 0; scratch = []; missing = {}; unknown = [];
     MAPPING_SCRIPTS.forEach(function(f) { load(SRC + "/" + f); });
 }
