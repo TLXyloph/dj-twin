@@ -8,10 +8,19 @@ DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 
 if pgrep -fl -i mixxx >/dev/null; then echo "Mixxx is running"; exit 2; fi
 
+if [ ! -d "$DEST" ]; then echo "Mixxx controllers dir not found: $DEST"; exit 3; fi
+
 if [ "$DRY" = 1 ]; then
     [ -d "$BACKUP" ] || echo "would back up $DEST -> $BACKUP"
     for f in "$ROOT"/src/mapping/*; do echo "would copy $f -> $DEST/"; done
     exit 0
 fi
-[ -d "$BACKUP" ] || { mkdir -p "$BACKUP"; cp -R "$DEST/." "$BACKUP/"; echo "backed up to $BACKUP"; }
+if [ ! -d "$BACKUP" ]; then
+    # Copy to a temp folder, then rename, so a failed copy never leaves a partial backup.
+    rm -rf "$BACKUP.tmp.$$"
+    mkdir -p "$BACKUP.tmp.$$"
+    cp -R "$DEST/." "$BACKUP.tmp.$$/" || { echo "backup copy failed"; exit 1; }
+    mv "$BACKUP.tmp.$$" "$BACKUP"
+    echo "backed up to $BACKUP"
+fi
 for f in "$ROOT"/src/mapping/*; do cp "$f" "$DEST/"; echo "copied $(basename "$f")"; done
