@@ -1,6 +1,7 @@
 """Tests for scripts/patch_skin.py. Run: .venv/bin/python -I tests/smoke/test_patch_skin.py"""
 import glob
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "..", "scripts", "patch_skin.py")
 NAMES = os.path.join(HERE, "..", "..", "scripts", "skin_attributes.txt")
+DEPLOY = os.path.join(HERE, "..", "..", "scripts", "deploy_mapping.sh")
 SAMPLE = (
     '<skin>\n'
     '  <attributes>\n'
@@ -82,6 +84,19 @@ class PatchSkin(unittest.TestCase):
     def test_check_passes_after_patching(self):
         run(self.skin)
         self.assertEqual(run(self.skin, "--check").returncode, 0)
+
+    def test_deploy_hint_is_a_runnable_command(self):
+        # Only deploy_mapping.sh's hint line runs (the script itself runs these tests), with paths that need quoting.
+        with open(DEPLOY, encoding="utf-8") as f:
+            hint = [l for l in f if l.strip().startswith("echo") and "patch_skin.py" in l]
+        self.assertEqual(len(hint), 1, hint)
+        root = os.path.join(self.tmp.name, "my repo")
+        skin = os.path.join(self.tmp.name, "Application Support", "skin.xml")
+        out = subprocess.run(["bash", "-c", hint[0]], env={"ROOT": root, "SKIN": skin}, capture_output=True,
+                             text=True).stdout
+        self.assertIn("with Mixxx closed: ", out)
+        cmd = shlex.split(out.split("with Mixxx closed: ", 1)[1])
+        self.assertEqual(cmd, ["python3", "-I", os.path.join(root, "scripts", "patch_skin.py"), skin])
 
 
 def tests(suite):

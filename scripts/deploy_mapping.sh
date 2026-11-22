@@ -24,8 +24,9 @@ else
     MISSING="(skin not found)"
 fi
 if [ -n "$MISSING" ]; then
-    echo "WARNING: $SKIN lacks these [PhraseCounter] controls (fix: .venv/bin/python -I scripts/patch_skin.py \"\$SKIN\"):"
+    echo "WARNING: $SKIN lacks these [PhraseCounter] controls:"
     echo "$MISSING" | sed 's/^/    /'
+    echo "Fix, with Mixxx closed: python3 -I \"$ROOT/scripts/patch_skin.py\" \"$SKIN\""
 fi
 
 if [ "$DRY" = 1 ]; then
