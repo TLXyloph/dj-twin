@@ -294,7 +294,7 @@ DJ2GO2Touch.BrakeOut.prototype.trace = function(what) {
         return;
     }
     var b = DJ2GO2Touch.beatPosition(this.deckGroup);
-    console.warn("BrakeOut D" + this.deckNumber + " " + what + ": beat " + (b === null ? "none" : b.toFixed(3)) +
+    console.error("BrakeOut D" + this.deckNumber + " " + what + ": beat " + (b === null ? "none" : b.toFixed(3)) +
         ", target " + this.target + ", bpm " + engine.getValue(this.deckGroup, "bpm").toFixed(2) +
         ", engine " + DJ2GO2Touch.Owner.id);
 };
@@ -316,7 +316,7 @@ DJ2GO2Touch.BrakeKeys = {
             }
             var conn = engine.makeConnection("[PhraseCounter]", key, function(value) {
                 if (DJ2GO2Touch.brakeTrace) {
-                    console.warn("BrakeKeys " + key + " = " + value);
+                    console.error("BrakeKeys " + key + " = " + value);
                 }
                 if (value > 0) {
                     engine.setValue("[PhraseCounter]", key, 0);
@@ -327,8 +327,14 @@ DJ2GO2Touch.BrakeKeys = {
                 this.connections.push(conn);
             }
         }, this);
+        if (DJ2GO2Touch.brakeTrace) {
+            console.error("BrakeKeys connected: " + this.connections.length + " connection(s), engine " + DJ2GO2Touch.Owner.id);
+        }
     },
     disconnect: function() {
+        if (DJ2GO2Touch.brakeTrace && this.connections.length) {
+            console.error("BrakeKeys disconnected, engine " + DJ2GO2Touch.Owner.id);
+        }
         this.connections.forEach(function(c) { c.disconnect(); });
         this.connections = [];
     },
