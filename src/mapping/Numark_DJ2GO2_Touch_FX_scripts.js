@@ -14,10 +14,15 @@
 //          momentary throw (FX switches off again on release).
 //   Pad 2: deck knob mode (dark = Smart CFX, lit = plain filter, blinking =
 //          3/4 echo), in Numark_DJ2GO2_Touch_FX_knobmode.js.
-//   Pad 3: Phrase Start, pad 4: Smart Fade on/off. These live in
-//          Numark_DJ2GO2_Touch_FX_transitions.js, together with Smart Fade
-//          on the crossfader (and Brake Out, which has no pad now).
+//   Pad 3: Phrase Start (and Brake Out, which has no pad now), in
+//          Numark_DJ2GO2_Touch_FX_transitions.js. Pad 4: Smart Fade on/off,
+//          together with Smart Fade on the crossfader, in
+//          Numark_DJ2GO2_Touch_FX_smartfade.js.
 var DJ2GO2Touch = {};
+// Jog wheel resolution (intervals per revolution) given to scratchEnable; 236 is
+// the DJ2GO2 hardware, a virtual controller can set its own.
+DJ2GO2Touch.jogIntervalsPerRev = 236;
+
 DJ2GO2Touch.ControllerStatusSysex = [0xF0, 0x00, 0x01, 0x3F, 0x3C, 0x48, 0xF7];
 DJ2GO2Touch.padsPerDeck = 4;
 DJ2GO2Touch.samplerCount = 2 * DJ2GO2Touch.padsPerDeck;
@@ -145,7 +150,9 @@ DJ2GO2Touch.init = function() {
     }
     DJ2GO2Touch.leftDeck = new DJ2GO2Touch.Deck([1], 0);
     DJ2GO2Touch.rightDeck = new DJ2GO2Touch.Deck([2], 1);
-    midi.sendSysexMsg(DJ2GO2Touch.ControllerStatusSysex, DJ2GO2Touch.ControllerStatusSysex.length);
+    if (DJ2GO2Touch.ControllerStatusSysex) { // null for a virtual (no hardware) controller
+        midi.sendSysexMsg(DJ2GO2Touch.ControllerStatusSysex, DJ2GO2Touch.ControllerStatusSysex.length);
+    }
     DJ2GO2Touch.startCounters(0);
     DJ2GO2Touch.SmartFade.init();
     DJ2GO2Touch.leftDeck.knobMode.init();
@@ -325,7 +332,7 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
         if ((status & 0xF0) === 0x90) {
             var alpha = 1.0/8;
             var beta = alpha/32;
-            engine.scratchEnable(script.deckFromGroup(this.currentDeck), 236, 33+1/3, alpha, beta);
+            engine.scratchEnable(script.deckFromGroup(this.currentDeck), DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
         } else {
             engine.scratchDisable(script.deckFromGroup(this.currentDeck));
         }

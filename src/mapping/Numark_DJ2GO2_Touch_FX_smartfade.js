@@ -30,12 +30,28 @@ DJ2GO2Touch.SmartFade = {
     fromDeck: null,      // deck the fader last rested on
     glide: null,
     glideTimer: 0,
+    yielded: false,      // someone else changed the incoming tempo: no more glide this transition
     buttons: [],
     connections: [],
 };
 
 DJ2GO2Touch.lowEq = function(deck) {
     return "[EqualizerRack1_[Channel" + deck + "]_Effect1]";
+};
+
+// 0 = off, 1 = idle, 2 = blending (EQs taken over), 3 = tempo glide running,
+// 4 = glide given up to the user for the rest of this transition.
+DJ2GO2Touch.SmartFade.state = function() {
+    if (!this.enabled) {
+        return 0;
+    }
+    if (this.yielded) {
+        return 4;
+    }
+    if (this.glide && this.glideTimer) {
+        return 3;
+    }
+    return this.active ? 2 : 1;
 };
 
 DJ2GO2Touch.SmartFade.playing = function(deck) {
@@ -99,6 +115,7 @@ DJ2GO2Touch.SmartFade.update = function() {
 
 DJ2GO2Touch.SmartFade.start = function(t) {
     this.active = true;
+    this.yielded = false;
     this.stopGlide();
     var from = this.fromDeck || (t < 0.5 ? 1 : 2), to = 3 - from;
     var startBpm = engine.getValue("[Channel" + from + "]", "bpm");
@@ -116,7 +133,8 @@ DJ2GO2Touch.SmartFade.start = function(t) {
     var gap = Math.abs(endBpm / startBpm - 1) * 100;
     if (matched && gap > 0.05 && gap <= this.maxGlidePct) {
         this.glide = {from: from, to: to, mult: mult, startBpm: startBpm, endBpm: endBpm,
-            target: startBpm, done: false};
+            target: startBpm, done: false,
+            lastBpm: engine.getValue("[Channel" + to + "]", "bpm")};
     }
 };
 
@@ -126,6 +144,7 @@ DJ2GO2Touch.SmartFade.end = function(t) {
         DJ2GO2Touch.LowEq.set(1, "fade", 1);
         DJ2GO2Touch.LowEq.set(2, "fade", 1);
         this.active = false;
+        this.yielded = false; // the transition is over; the next one may glide again
     }
     var g = this.glide;
     if (!g) {
@@ -167,7 +186,15 @@ DJ2GO2Touch.SmartFade.glideTick = function() {
         return;
     }
     var fromG = "[Channel" + g.from + "]", toG = "[Channel" + g.to + "]";
-    var cur = engine.getValue(toG, "bpm") / g.mult;
+    var now = engine.getValue(toG, "bpm");
+    // Our own writes are tracked in lastBpm; anything else (a tempo fader,
+    // SYNC, the on screen slider) means the user is driving: stand down.
+    if (Math.abs(now - g.lastBpm) > 0.01) {
+        this.yielded = true;
+        this.stopGlide();
+        return;
+    }
+    var cur = now / g.mult;
     var diff = g.target - cur;
     if (Math.abs(diff) < 0.005) {
         if (g.done) {
@@ -179,6 +206,7 @@ DJ2GO2Touch.SmartFade.glideTick = function() {
     var next = cur + DJ2GO2Touch.clamp(diff, -step, step);
     // With SYNC on both decks, one change moves both; otherwise move both.
     engine.setValue(toG, "bpm", next * g.mult);
+    g.lastBpm = next * g.mult;
     if (!(engine.getValue(fromG, "sync_enabled") && engine.getValue(toG, "sync_enabled"))) {
         engine.setValue(fromG, "bpm", next);
     }

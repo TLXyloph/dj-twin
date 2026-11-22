@@ -265,6 +265,18 @@ DJ2GO2Touch.KnobMode.prototype.kill = function() {
 // silently on its grid; knob back to the centre kills the tail on the beat as
 // usual and then stops the deck. The gain comes back once the deck has stopped.
 // Needs a beat grid and a main cue (the phrase grid); without one, no cut.
+// 0 = no echo, 1 = echo engaged, 2 = kill scheduled on the beat, 3 = the deck
+// was auto-cut and waits for the gain to be restored.
+DJ2GO2Touch.KnobMode.prototype.echoState = function() {
+    if (this.cutGain !== null) {
+        return 3;
+    }
+    if (this.killAt !== null) {
+        return 2;
+    }
+    return this.echoOn ? 1 : 0;
+};
+
 DJ2GO2Touch.KnobMode.prototype.deckGroup = function() {
     return "[Channel" + this.deck + "]";
 };
