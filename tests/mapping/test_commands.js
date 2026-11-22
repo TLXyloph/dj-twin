@@ -165,18 +165,52 @@ check("skin re-load heals: zeroed commands don't fire, and one tick later every 
     zeroed && untouched && STATE.every(function(c, i) { return pc(c) === before[i]; }) && pc("brain_state") === 1);
 
 // ---- Hand-over -----------------------------------------------------------------
-board();
-cmd("cmd_smart_fade", 2);                  // Smart Fade off
-cmd("cmd_knob_mode_deck1", 3);             // deck 1 Filter
-cmd("cmd_knob_deck1", 1.75);
-tick();
-var knob1 = pc("knob_deck1");
-start(2, true);                            // the twin's engine, same Mixxx: skin up, owner 1 -> passive
-var passive = !O().active && L().mode === 0 && SF().enabled === true;
-O().claim();                               // the twin's take-over command
-check("hand-over: the new owner comes up with deck 1 in Filter (slots 100), Smart Fade off, the published knob 0.75",
-    passive && O().active && pc("brain_owner") === 2 && L().mode === 1 && slots(1) === "100" &&
-    SF().enabled === false && L().knob === knob1 && knob1 === 0.75 && R().mode === 0);
+// The board publishes Smart Fade off, deck 1 in Filter, knob 0.75; then the
+// twin's engine (same Mixxx: skin up, owner 1, so passive) takes over.
+var knob1, passive;
+function handOver() {
+    board();
+    cmd("cmd_smart_fade", 2);
+    cmd("cmd_knob_mode_deck1", 3);
+    cmd("cmd_knob_deck1", 1.75);
+    tick();
+    knob1 = pc("knob_deck1");
+    start(2, true);
+    passive = !O().active && L().mode === 0 && SF().enabled === true;
+    O().claim();                           // the twin's take-over command
+}
+var adoptAt = function() { return timers[C().adoptTimer - 1]; };
+handOver();
+var at = adoptAt();
+check("hand-over: Smart Fade off and the published knob 0.75 at once; deck 1's Filter waits for a 150 ms one-shot",
+    passive && O().active && pc("brain_owner") === 2 && SF().enabled === false && L().knob === knob1 &&
+    knob1 === 0.75 && L().mode === 0 && R().mode === 0 && C().adoptMs === 150 && at.ms === 150 && at.oneShot);
+tick();                                    // the twin's own first publish writes mode 0...
+var wroteZero = pc("knob_mode_deck1") === 0;
+[1, 2, 3].forEach(function(n) {            // ...and the board's queued stand-down puts the slots on Smart CFX
+    engine.setValue("[QuickEffectRack1_[Channel1]_Effect" + n + "]", "enabled", 1);
+});
+at.fn();
+check("hand-over (deferred): after the old owner's late stand-down (slots 111), the timer sets the mode captured at take-over: deck 1 Filter (slots 100), deck 2 Smart CFX",
+    wroteZero && L().mode === 1 && slots(1) === "100" && R().mode === 0 && C().adoptTimer === 0);
+
+handOver();
+at = adoptAt();
+cmd("cmd_knob_mode_deck1", 4);             // the user picks Echo before the timer
+at.fn();
+check("adopt yields to a user change: a mode command before the timer is kept (Echo, not the published Filter)",
+    L().mode === 2 && slots(1) === "000");
+
+handOver();
+var firstId = C().adoptTimer;
+C().adopt();                               // another up edge while one is pending
+var secondId = C().adoptTimer;
+engine.setValue(PC, "brain_owner", 1);     // the board takes the brain back before the timer
+var cancelled = !O().active && stopped.indexOf(firstId) !== -1 && stopped.indexOf(secondId) !== -1 &&
+    secondId !== firstId && C().adoptTimer === 0;
+timers[secondId - 1].fn();                 // fired anyway (a race): the owner check holds
+check("stand-down cancels adopt: brainDown (and a new up edge) stop the pending timer; a late fire does nothing",
+    cancelled && L().mode === 0 && slots(1) === "111");
 
 start(2); skinUp();                        // a fresh skin: nothing published (brain_state 0), unowned -> claims
 check("no published state (brain_state 0): the new owner keeps its defaults (Smart Fade on, knob 0.5, Smart CFX)",

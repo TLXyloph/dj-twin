@@ -9,10 +9,12 @@
 //   control                  written by    values
 //   cmd_knob_deck1/2         any engine    0 idle; 1 + position (1.0-2.0) = set the deck knob to position 0-1
 //   cmd_knob_mode_deck1/2    any engine    0 idle; 1 cycle; 2 Smart CFX; 3 Filter; 4 Echo
+//                                          (setting the mode the deck is already in does nothing)
 //   cmd_phrase_start         any engine    0 idle; 1 = press pad 3 (arms, or cancels if armed)
 //   cmd_smart_fade           any engine    0 idle; 1 toggle; 2 off; 3 on
 //   brain_state              brain owner   1 once the owner has published; 0 = nothing published since the skin loaded
 //   knob_deck1/2             brain owner   deck knob position 0-1 (km.knob)
+//                                          (adopt clamps what it reads to 0-1)
 //   knob_mode_deck1/2        brain owner   0 Smart CFX, 1 Filter, 2 Echo
 //   echo_deck1/2             brain owner   km.echoState(): 0 idle, 1 engaged, 2 kill pending, 3 cut
 //   phrase_start_deck1/2     brain owner   0 none, 1 this deck is the source, 2 this deck starts
@@ -37,6 +39,10 @@
 // A new owner adopts the published Smart Fade on/off, knob modes and knob
 // positions (adopt), so a take-over doesn't reset them. Not the echo, a cut or
 // Phrase Start: the old owner killed and disarmed those when it stood down.
+// The knob modes wait adoptMs: the old owner's stand-down is queued behind the
+// claim and puts the shared effect slots back on Smart CFX. The board adopts
+// nothing: it takes the brain only at its own init(), before the skin is up
+// (so a mid-set script reload, a developer action, starts from the defaults).
 //
 // An older skin without these controls: `present` is false, and nothing here
 // reads or writes them (Mixxx logs "Unknown control" on every access) after
@@ -47,6 +53,8 @@ DJ2GO2Touch.Commands = {
     present: false,   // the skin declares the state controls (probed at skin-up)
     probe: null,      // the probe's connection to brain_state, kept
     connections: [],  // the owner's command connections
+    adoptMs: 150,     // knob modes are adopted this long after the claim
+    adoptTimer: 0,
 };
 
 DJ2GO2Touch.Commands.knobMode = function(deck) {
@@ -165,16 +173,38 @@ DJ2GO2Touch.Commands.publish = function() {
 // knob modes' init(): take over the last owner's Smart Fade on/off, knob modes
 // and knob positions. Only if an owner has published since the skin loaded:
 // the skin's declared 0s would read as Smart Fade off and both knobs fully left.
+// The knob modes are read now (by the time the timer fires, this engine's own
+// publish has written 0) and set adoptMs later, after the old owner's
+// stand-down has reset the slots; a deck whose mode changed meanwhile keeps it.
 DJ2GO2Touch.Commands.adopt = function() {
+    this.cancelAdopt();
     if (!this.present || this.read("brain_state") !== 1) {
         return;
     }
+    var modes = {}, adoptable = function(m) { return m === 1 || m === 2; };
     [1, 2].forEach(function(d) {
-        var km = this.knobMode(d), mode = this.read("knob_mode_deck" + d);
-        km.knob = DJ2GO2Touch.clamp(this.read("knob_deck" + d), 0, 1); // first: Echo's pick-up uses it
-        if (mode === 1 || mode === 2) {
-            km.setMode(mode);
-        }
+        this.knobMode(d).knob = DJ2GO2Touch.clamp(this.read("knob_deck" + d), 0, 1); // Echo's pick-up uses it
+        modes[d] = this.read("knob_mode_deck" + d);
     }, this);
     DJ2GO2Touch.SmartFade.setEnabled(this.read("smart_fade") !== 0);
+    if (!adoptable(modes[1]) && !adoptable(modes[2])) {
+        return;
+    }
+    this.adoptTimer = engine.beginTimer(this.adoptMs, function() {
+        this.adoptTimer = 0;
+        [1, 2].forEach(function(d) {
+            var km = this.knobMode(d);
+            if (DJ2GO2Touch.Owner.active && km.mode === 0 && adoptable(modes[d])) {
+                km.setMode(modes[d]);
+            }
+        }, this);
+    }.bind(this), true);
+};
+
+// brainDown(), and a new up edge (adopt): no stale adoption fires.
+DJ2GO2Touch.Commands.cancelAdopt = function() {
+    if (this.adoptTimer) {
+        engine.stopTimer(this.adoptTimer);
+        this.adoptTimer = 0;
+    }
 };

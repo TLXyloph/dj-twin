@@ -176,6 +176,7 @@ DJ2GO2Touch.Owner.brainDown = function() {
     DJ2GO2Touch.SmartFade.shutdown();
     DJ2GO2Touch.BrakeKeys.shutdown();
     DJ2GO2Touch.Commands.disconnect();
+    DJ2GO2Touch.Commands.cancelAdopt();
     [DJ2GO2Touch.leftDeck.knobMode, DJ2GO2Touch.rightDeck.knobMode].forEach(function(km) {
         km.shutdown();
         // shutdown() left the slots on Smart CFX; record that, so a later
