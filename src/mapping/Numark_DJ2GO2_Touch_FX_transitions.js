@@ -259,6 +259,10 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         // Start within half a poll either side of that point, so the brake
         // stays within 10 ms of brakeBeats long. It is sized to the travel
         // actually left, so where the poll lands doesn't move the stop.
+        if (DJ2GO2Touch.brakeTrace && Math.floor(b) !== this.lastTraceBeat) {
+            this.lastTraceBeat = Math.floor(b);
+            this.trace("armed: travel " + travel.toFixed(0) + " ms, reach " + reach.toFixed(0) + " ms");
+        }
         if (travel <= reach + DJ2GO2Touch.pollMs / 2) {
             this.brake(DJ2GO2Touch.brakeFactorForTravel(travel));
         }
@@ -270,6 +274,7 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         engine.brake(this.deckNumber, true, factor);
     },
     reset: function() {
+        this.trace("reset (state " + this.state + ")");
         if (this.timer) {
             engine.stopTimer(this.timer);
             this.timer = 0;
@@ -287,7 +292,7 @@ DJ2GO2Touch.BrakeOut.prototype.trace = function(what) {
         return;
     }
     var b = DJ2GO2Touch.beatPosition(this.deckGroup);
-    console.log("BrakeOut D" + this.deckNumber + " " + what + ": beat " + (b === null ? "none" : b.toFixed(3)) +
+    console.warn("BrakeOut D" + this.deckNumber + " " + what + ": beat " + (b === null ? "none" : b.toFixed(3)) +
         ", target " + this.target + ", bpm " + engine.getValue(this.deckGroup, "bpm").toFixed(2) +
         ", engine " + DJ2GO2Touch.Owner.id);
 };
@@ -309,7 +314,7 @@ DJ2GO2Touch.BrakeKeys = {
             }
             var conn = engine.makeConnection("[PhraseCounter]", key, function(value) {
                 if (DJ2GO2Touch.brakeTrace) {
-                    console.log("BrakeKeys " + key + " = " + value);
+                    console.warn("BrakeKeys " + key + " = " + value);
                 }
                 if (value > 0) {
                     engine.setValue("[PhraseCounter]", key, 0);
