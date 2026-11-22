@@ -1,0 +1,8 @@
+.superpowers/
+.venv/
+__pycache__/
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+.build/
