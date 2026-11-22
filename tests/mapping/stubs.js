@@ -60,6 +60,7 @@ var MAPPING_SCRIPTS = [
     "Numark_DJ2GO2_Touch_FX_smartfade.js",
     "Numark_DJ2GO2_Touch_FX_knobmode.js",
     "Numark_DJ2GO2_Touch_FX_owner.js",
+    "Numark_DJ2GO2_Touch_FX_commands.js",
 ];
 function loadBrain(SYS, SRC) {
     SYS_SCRIPTS.forEach(function(f) { load(SYS + "/" + f); });

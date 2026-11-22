@@ -94,15 +94,17 @@ DJ2GO2Touch.updateCounters = function() {
             }
         });
     }
+    DJ2GO2Touch.Commands.publish(); // the brain state (Numark_DJ2GO2_Touch_FX_commands.js)
 };
 
 // The LateNightPhrase skin sets [PhraseCounter],enabled to 1 when it loads.
 // Poll only when it is active so other skins don't get "unknown control"
 // warnings on every tick. Retry quickly while Mixxx starts (the skin can load
 // after this script), then once a minute so switching skins mid-session works.
-// The skin also declares the Brake Out keyboard triggers and brain_owner, so
-// Owner.onSkin (Numark_DJ2GO2_Touch_FX_owner.js) decides here whether this
-// engine runs the brain, and starts the counter and the brake keys if it does.
+// The skin also declares the Brake Out keyboard triggers, brain_owner and the
+// brain command and state controls, so Owner.onSkin (Numark_DJ2GO2_Touch_FX_owner.js)
+// decides here whether this engine runs the brain, and starts the counter, the
+// brake keys and the commands if it does.
 DJ2GO2Touch.startCounters = function(attempt) {
     if (engine.getValue("[PhraseCounter]", "enabled")) {
         DJ2GO2Touch.Owner.onSkin();

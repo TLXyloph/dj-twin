@@ -199,6 +199,7 @@ check("xml header: name, controller id, script files in load order",
         'filename="Numark_DJ2GO2_Touch_FX_smartfade.js"',
         'filename="Numark_DJ2GO2_Touch_FX_knobmode.js"',
         'filename="Numark_DJ2GO2_Touch_FX_owner.js"',
+        'filename="Numark_DJ2GO2_Touch_FX_commands.js"',
         'filename="Numark_DJ2GO2_Touch_Virtual.js"',
         'filename="Numark_DJ2GO2_Touch_Virtual_feedback.js"',
     ].join("|"));

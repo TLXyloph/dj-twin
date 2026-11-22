@@ -55,8 +55,11 @@ DJ2GO2Touch.Owner.owner = function() {
 };
 
 // Called by startCounters once it finds the skin. Connect first: the
-// connection is also how this engine learns whether brain_owner exists.
+// connection is also how this engine learns whether brain_owner exists. The
+// brain commands probe their controls first, in every engine, so brainUp()
+// below knows whether to adopt and connect them.
 DJ2GO2Touch.Owner.onSkin = function() {
+    DJ2GO2Touch.Commands.onSkin();
     this.skin = true;
     if (!this.conn) {
         // Mixxx returns undefined for a control that doesn't exist.
@@ -131,13 +134,16 @@ DJ2GO2Touch.Owner.claim = function() {
 
 // Smart Fade and the knob modes start only on the way from down to up: the
 // board is already up from init(), and re-initialising would reset its knob
-// slots and LEDs when the skin comes up. The counter and the brake keys need
-// the skin's controls, so they wait for it.
+// slots and LEDs when the skin comes up. On that edge the new owner also takes
+// over the last owner's published Smart Fade on/off, knob modes and knob
+// positions (Commands.adopt). The counter, the brake keys and the brain
+// commands need the skin's controls, so they wait for it.
 DJ2GO2Touch.Owner.brainUp = function() {
     if (!this.active) {
         DJ2GO2Touch.SmartFade.init();
         DJ2GO2Touch.leftDeck.knobMode.init();
         DJ2GO2Touch.rightDeck.knobMode.init();
+        DJ2GO2Touch.Commands.adopt();
     }
     if (this.skin) {
         if (!DJ2GO2Touch.counterTimer) {
@@ -150,6 +156,7 @@ DJ2GO2Touch.Owner.brainUp = function() {
         if (DJ2GO2Touch.BrakeKeys.connections.length === 0) {
             DJ2GO2Touch.BrakeKeys.connect();
         }
+        DJ2GO2Touch.Commands.connect(); // idempotent; nothing without the skin's command controls
     }
     this.active = true;
 };
@@ -168,6 +175,7 @@ DJ2GO2Touch.Owner.brainDown = function() {
     }
     DJ2GO2Touch.SmartFade.shutdown();
     DJ2GO2Touch.BrakeKeys.shutdown();
+    DJ2GO2Touch.Commands.disconnect();
     [DJ2GO2Touch.leftDeck.knobMode, DJ2GO2Touch.rightDeck.knobMode].forEach(function(km) {
         km.shutdown();
         // shutdown() left the slots on Smart CFX; record that, so a later
