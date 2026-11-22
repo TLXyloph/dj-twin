@@ -33,9 +33,12 @@
 // the board runs its brain (counter and brake keys included), the virtual
 // stays down and says why once in the log.
 //
-// Mixxx may not call an engine's own connection for that engine's own write
-// (the test stubs do), so every write here is followed by a direct brainUp().
-// brainUp() and brainDown() are idempotent, so an echoed callback is harmless.
+// Mixxx 2.6 calls an engine's connections for that engine's own writes too
+// (ControlObjectScript::slotValueChanged ignores the setter), but queued: the
+// callback runs after the current script call returns (the test stubs call it
+// at once). So every write here is followed by a direct brainUp(), which puts
+// the brain up now; brainUp() and brainDown() are idempotent, so the echoed
+// callback is harmless.
 
 DJ2GO2Touch.Owner = {
     id: 1,          // 1 = board, 2 = virtual device (its adapter sets 2)
@@ -55,8 +58,11 @@ DJ2GO2Touch.Owner.owner = function() {
 };
 
 // Called by startCounters once it finds the skin. Connect first: the
-// connection is also how this engine learns whether brain_owner exists.
+// connection is also how this engine learns whether brain_owner exists. The
+// brain commands probe their controls first, in every engine, so brainUp()
+// below knows whether to adopt and connect them.
 DJ2GO2Touch.Owner.onSkin = function() {
+    DJ2GO2Touch.Commands.onSkin();
     this.skin = true;
     if (!this.conn) {
         // Mixxx returns undefined for a control that doesn't exist.
@@ -82,7 +88,10 @@ DJ2GO2Touch.Owner.onSkin = function() {
 };
 
 // brain_owner changed, written by the other engine (or anything else in Mixxx).
-DJ2GO2Touch.Owner.onChange = function(value) {
+DJ2GO2Touch.Owner.onChange = function(_delivered) {
+    // Callbacks are queued, so the delivered value may be stale (an engine's own
+    // writes come back too): decide on the current owner.
+    var value = this.owner();
     this.cancelReclaim(); // ownership changed: a pending re-claim is stale
     if (value === 0 && this.active) {
         this.claim(); // a skin re-load (see the top of this file): re-assert, stay up
@@ -120,7 +129,7 @@ DJ2GO2Touch.Owner.claim = function() {
     if (!this.skin || !this.conn) {
         return false;
     }
-    this.cancelReclaim(); // our own write may not come back through onChange
+    this.cancelReclaim(); // now: our own write's onChange (which cancels it too) is queued
     engine.setValue(this.group, this.key, this.id);
     this.brainUp();
     return true;
@@ -128,13 +137,16 @@ DJ2GO2Touch.Owner.claim = function() {
 
 // Smart Fade and the knob modes start only on the way from down to up: the
 // board is already up from init(), and re-initialising would reset its knob
-// slots and LEDs when the skin comes up. The counter and the brake keys need
-// the skin's controls, so they wait for it.
+// slots and LEDs when the skin comes up. On that edge the new owner also takes
+// over the last owner's published Smart Fade on/off, knob modes and knob
+// positions (Commands.adopt). The counter, the brake keys and the brain
+// commands need the skin's controls, so they wait for it.
 DJ2GO2Touch.Owner.brainUp = function() {
     if (!this.active) {
         DJ2GO2Touch.SmartFade.init();
         DJ2GO2Touch.leftDeck.knobMode.init();
         DJ2GO2Touch.rightDeck.knobMode.init();
+        DJ2GO2Touch.Commands.adopt();
     }
     if (this.skin) {
         if (!DJ2GO2Touch.counterTimer) {
@@ -147,6 +159,7 @@ DJ2GO2Touch.Owner.brainUp = function() {
         if (DJ2GO2Touch.BrakeKeys.connections.length === 0) {
             DJ2GO2Touch.BrakeKeys.connect();
         }
+        DJ2GO2Touch.Commands.connect(); // idempotent; nothing without the skin's command controls
     }
     this.active = true;
 };
@@ -165,6 +178,8 @@ DJ2GO2Touch.Owner.brainDown = function() {
     }
     DJ2GO2Touch.SmartFade.shutdown();
     DJ2GO2Touch.BrakeKeys.shutdown();
+    DJ2GO2Touch.Commands.disconnect();
+    DJ2GO2Touch.Commands.cancelAdopt();
     [DJ2GO2Touch.leftDeck.knobMode, DJ2GO2Touch.rightDeck.knobMode].forEach(function(km) {
         km.shutdown();
         // shutdown() left the slots on Smart CFX; record that, so a later
@@ -176,6 +191,16 @@ DJ2GO2Touch.Owner.brainDown = function() {
     if (DJ2GO2Touch.PhraseStart.armed) {
         DJ2GO2Touch.PhraseStart.disarm();
     }
+    // A jog touch held across the hand-over would keep the deck held until its
+    // release arrives; end it now. Only the scratches this engine started:
+    // engine.isScratching() reads the shared scratch2_enable, so it would end
+    // the other engine's scratch too.
+    [1, 2].forEach(function(d) {
+        if (DJ2GO2Touch.scratchedHere[d]) {
+            engine.scratchDisable(d);
+            DJ2GO2Touch.scratchedHere[d] = false;
+        }
+    });
     this.active = false;
 };
 

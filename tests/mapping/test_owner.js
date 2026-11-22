@@ -214,4 +214,44 @@ DJ2GO2Touch.shutdown();
 check("passive engine: brain_owner rewrites and its shutdown leave brain_owner and the board's knob slots alone; the owner's shutdown hands brain_owner back (0)",
     stillPassive && released && noSkinUntouched && owner() === 1 && slots(1) === "100");
 
+// ---- Deferred Phase 0 fixes ---------------------------------------------------
+// onChange decides on the current owner: a queued callback may deliver a stale value.
+start(2); skinUp();
+var wrote = false;
+conns[k(PC, "brain_owner")].push(function() { wrote = true; });
+values[k(PC, "brain_owner")] = 2;        // no callback
+O().onChange(0);                         // stale: the owner is 2 again
+check("onChange uses the current owner: stale 0 delivered while owner is 2 -> brain stays up, no claim write",
+    O().active === true && owner() === 2 && !wrote);
+
+// Stand-down ends this engine's scratch, and only that: engine.isScratching
+// reads the shared scratch2_enable, which the other engine's scratch sets too.
+start(2); skinUp();
+DJ2GO2Touch.leftDeck.wheelTouch(0, 0x06, 0x7F, 0x90, "[Channel1]");   // this engine's jog touch
+engine.setValue(PC, "brain_owner", 1);   // the board claims
+check("stand-down ends this engine's scratch (scratchDisable(1), no longer scratching)",
+    !O().active && scratchOff.indexOf(1) !== -1 && scratching[1] === false);
+start(2); skinUp();
+engine.scratchEnable(1, 236, 33 + 1 / 3, 1 / 8, 1 / 256);   // the board's engine scratches deck 1
+engine.setValue(PC, "brain_owner", 1);   // the board claims
+check("stand-down leaves a scratch this engine did not start (no scratchDisable(1), deck 1 still scratching)",
+    !O().active && scratchOff.indexOf(1) === -1 && scratching[1] === true);
+
+// Passive pads 2-4 are inert.
+start(1); skinUp();
+engine.setValue(PC, "brain_owner", 2);   // board passive
+var kmL = DJ2GO2Touch.leftDeck.knobMode, modeBefore = kmL.mode, sfBefore = DJ2GO2Touch.SmartFade.enabled;
+var snap = JSON.stringify(values);
+[0x32, 0x33, 0x34].forEach(function(n) { DJ2GO2Touch.leftDeck.fxButtons[n - 0x30].input(0, n, 0x7F, 0x94, "[Channel1]"); });
+check("passive pads 2-4 are inert: knob mode, Phrase Start and Smart Fade unchanged, no control written",
+    !O().active && kmL.mode === modeBefore && DJ2GO2Touch.PhraseStart.armed === null &&
+    DJ2GO2Touch.SmartFade.enabled === sfBefore && JSON.stringify(values) === snap);
+
+// Jog Note On with value 0 is a release, on an active engine too.
+start(1); skinUp();
+var nScr = scratch.length;
+DJ2GO2Touch.leftDeck.wheelTouch(0, 0x06, 0x00, 0x90, "[Channel1]");
+check("active: jog Note On value 0 -> scratchDisable(1), no scratchEnable",
+    scratch.length === nScr && scratchOff.indexOf(1) !== -1);
+
 finish();

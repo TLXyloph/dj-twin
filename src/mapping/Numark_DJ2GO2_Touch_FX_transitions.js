@@ -128,7 +128,7 @@ DJ2GO2Touch.PhraseStartButton = function(options) {
 };
 DJ2GO2Touch.PhraseStartButton.prototype = new components.Button({
     input: function(_channel, _control, value, status, _group) {
-        if (DJ2GO2Touch.isPadPress(value, status)) {
+        if (DJ2GO2Touch.Owner.active && DJ2GO2Touch.isPadPress(value, status)) {
             DJ2GO2Touch.PhraseStart.press();
         }
     },

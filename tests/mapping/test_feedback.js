@@ -90,6 +90,69 @@ check("refresh resends every light", ledKeys.length > 0 &&
         return sent.some(function(m) { return m.s === parseInt(p[0], 16) && m.n === parseInt(p[1], 16); });
     }));
 
+// Published state: a passive virtual engine reports the brain owner's values,
+// only while brain_state = 1 (R9); global cc 7 says whether they reflect the brain.
+var BRAIN_CCS = [4, 36, 9, 10, 14];
+var noBrainSends = function() {
+    return BRAIN_CCS.every(function(c) { return count(0xBA, c) === 0 && count(0xBB, c) === 0; }) && count(0xBE, 2) === 0;
+};
+start(true);
+DJ2GO2Touch.Owner.active = false; // the board owns the brain
+DJ2GO2Touch.Commands.present = true;
+values[k(PC, "knob_deck1")] = 0.75; values[k(PC, "knob_mode_deck1")] = 2; values[k(PC, "echo_deck1")] = 1;
+values[k(PC, "phrase_start_deck1")] = 2; values[k(PC, "smart_fade")] = 3;
+F().tick();                       // brain_state 0: nothing published since the skin loaded
+check("passive, brain_state 0: no knob/mode/echo/Phrase Start (cc 4/36, 9, 10, 14) or Smart Fade (global cc 2) sends; global cc 7 = 0",
+    noBrainSends() && last(0xBE, 7) === 0);
+values[k(PC, "brain_state")] = 1; // the owner has published
+F().tick();
+check("passive virtual reports the published state", last(0xBA, 4) === 95 && last(0xBA, 36) === 127 &&
+    last(0xBA, 9) === 2 && last(0xBA, 10) === 1 && last(0xBA, 14) === 2 && last(0xBE, 2) === 3);
+check("passive virtual: knob 0.75 -> 12287 exactly", last(0xBA, 4) * 128 + last(0xBA, 36) === 12287);
+check("passive, brain_state 1: global cc 7 = 1", last(0xBE, 7) === 1);
+sent = [];
+// A skin re-load writes every attribute's 0, in file order: brain_state first.
+var RELOAD = ["brain_state", "knob_deck1", "knob_mode_deck1", "echo_deck1", "phrase_start_deck1", "smart_fade"];
+var reload = function() { RELOAD.forEach(function(c) { values[k(PC, c)] = 0; }); };
+reload();
+F().tick();
+check("passive, skin re-load (brain_state 0 again): the zeroed values are not sent (the twin keeps the last good ones); cc 7 = 0",
+    noBrainSends() && last(0xBE, 7) === 0);
+values[k(PC, "knob_deck1")] = 0.75; values[k(PC, "knob_mode_deck1")] = 2; values[k(PC, "echo_deck1")] = 1;
+values[k(PC, "phrase_start_deck1")] = 2; values[k(PC, "smart_fade")] = 3; values[k(PC, "brain_state")] = 1;
+F().tick();                       // the owner's next tick wrote them back
+sent = [];
+var realGet = engine.getValue, hit = false;
+engine.getValue = function(g, c) { // the re-load starts after this tick has read brain_state
+    if (g === PC && c === "knob_mode_deck1" && !hit) { hit = true; reload(); }
+    return realGet(g, c);
+};
+F().tick();
+engine.getValue = realGet;
+check("a skin re-load that starts mid-tick: brain_state is read again after the values, so none is sent; cc 7 = 0",
+    hit && noBrainSends() && last(0xBE, 7) === 0);
+DJ2GO2Touch.Owner.active = true; // active: own JS state wins
+DJ2GO2Touch.leftDeck.knobMode.mode = 1;
+F().tick();
+check("active owner uses its own state, not the published one", last(0xBA, 9) === 1);
+check("active owner: global cc 7 = 1 (even with brain_state 0)", last(0xBE, 7) === 1 && values[k(PC, "brain_state")] === 0);
+
+start(true);
+values[k("[Master]", "gain")] = 0.5; values[k("[Master]", "headGain")] = 0.25;
+F().tick();
+check("gains: 0.5 -> 8192, 0.25 -> 4096", last(0xBE, 5) * 128 + last(0xBE, 37) === 8192 &&
+    last(0xBE, 6) * 128 + last(0xBE, 38) === 4096);
+
+start(true);
+DJ2GO2Touch.Owner.active = false;
+DJ2GO2Touch.Commands.present = false;
+values[k(PC, "knob_deck1")] = 0.75; values[k(PC, "knob_mode_deck1")] = 2; values[k(PC, "smart_fade")] = 3;
+DJ2GO2Touch.leftDeck.knobMode.knob = 0.25;
+F().tick();
+check("older skin falls back to the own JS state", last(0xBA, 4) * 128 + last(0xBA, 36) === 4096 &&
+    last(0xBA, 9) === 0 && last(0xBA, 10) === 0 && last(0xBA, 14) === 0 && last(0xBE, 2) === DJ2GO2Touch.SmartFade.state());
+check("older skin, passive: the own (idle) state doesn't reflect the brain -> cc 7 = 0", last(0xBE, 7) === 0);
+
 // No skin: brain_owner never exists.
 start(false);
 F().tick();

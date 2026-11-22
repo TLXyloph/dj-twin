@@ -395,7 +395,7 @@ DJ2GO2Touch.KnobModeButton = function(options) {
 DJ2GO2Touch.KnobModeButton.prototype = new components.Button({
     // Needs options: midi, knobMode.
     input: function(_channel, _control, value, status, _group) {
-        if (DJ2GO2Touch.isPadPress(value, status)) {
+        if (DJ2GO2Touch.Owner.active && DJ2GO2Touch.isPadPress(value, status)) {
             this.knobMode.cycle();
         }
     },

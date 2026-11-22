@@ -1,5 +1,5 @@
 // Shared brain hooks: Smart Fade glide-yield and state, echo state, jog
-// resolution, and the optional status sysex.
+// resolution, the optional status sysex, and the pad press flags.
 var SYS = arguments[0], SRC = arguments[1]; load(arguments[2] + "/stubs.js");
 
 // System scripts (lodash) cannot be loaded twice: load them once, then every
@@ -118,5 +118,36 @@ DJ2GO2Touch.ControllerStatusSysex = null;
 sysex = 0;
 DJ2GO2Touch.init();
 check("sysex guarded", sysex === 0);
+
+// Pad press flags (R10): every release clears them, so a stray release later
+// (the twin's link-up Note Offs) is not taken as the end of a hold.
+setup();
+var LD = DJ2GO2Touch.leftDeck, ST1 = "[Channel1_Stem1]", ST2 = "[Channel1_Stem2]";
+var U1 = "[EffectRack1_EffectUnit1]", ROUTE1 = "group_[Channel1]_enable";
+var tap = function(pad, note) {
+    pad.input(0, note, 0x7F, 0x94); fakeNow += 100; pad.input(0, note, 0x00, 0x84);
+};
+tap(LD.stemButtons[1], 0x21);
+var tapMuted = engine.getValue(ST1, "mute") === 1;
+fakeNow += 1000;
+LD.stemButtons[1].input(0, 0x21, 0x00, 0x84);   // a stray release
+check("stem pad: a tap mutes; a stray release 1 s later leaves the stem muted",
+    tapMuted && engine.getValue(ST1, "mute") === 1);
+tap(LD.fxButtons[1], 0x31);
+var tapOn = engine.getValue(U1, ROUTE1) === 1;
+fakeNow += 1000;
+LD.fxButtons[1].input(0, 0x31, 0x00, 0x84);
+check("FX pad 1: a tap turns the FX on; a stray release 1 s later leaves it on",
+    tapOn && engine.getValue(U1, ROUTE1) === 1);
+setup();
+LD = DJ2GO2Touch.leftDeck;
+LD.stemButtons[2].input(0, 0x22, 0x7F, 0x94);
+LD.fxButtons[1].input(0, 0x31, 0x7F, 0x94);
+var whileHeld = engine.getValue(ST2, "mute") === 1 && engine.getValue(U1, ROUTE1) === 1;
+fakeNow += 400;
+LD.stemButtons[2].input(0, 0x22, 0x00, 0x84);
+LD.fxButtons[1].input(0, 0x31, 0x00, 0x84);
+check("a real hold over 300 ms is still momentary (stem 2 muted, FX on while held; both back on release)",
+    whileHeld && engine.getValue(ST2, "mute") === 0 && engine.getValue(U1, ROUTE1) === 0);
 
 finish();

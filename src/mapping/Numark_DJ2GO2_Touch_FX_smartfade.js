@@ -228,7 +228,7 @@ DJ2GO2Touch.SmartFadeButton = function(options) {
 };
 DJ2GO2Touch.SmartFadeButton.prototype = new components.Button({
     input: function(_channel, _control, value, status, _group) {
-        if (DJ2GO2Touch.isPadPress(value, status)) {
+        if (DJ2GO2Touch.Owner.active && DJ2GO2Touch.isPadPress(value, status)) {
             DJ2GO2Touch.SmartFade.setEnabled(!DJ2GO2Touch.SmartFade.enabled);
         }
     },

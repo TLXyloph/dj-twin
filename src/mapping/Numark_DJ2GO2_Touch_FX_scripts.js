@@ -25,6 +25,9 @@ var DJ2GO2Touch = {};
 // Jog wheel resolution (intervals per revolution) given to scratchEnable; 236 is
 // the DJ2GO2 hardware, a virtual controller can set its own.
 DJ2GO2Touch.jogIntervalsPerRev = 236;
+// deck -> this engine's jog touch started a scratch that it hasn't ended yet
+// (Owner.brainDown ends only those; scratch2_enable is shared by all engines).
+DJ2GO2Touch.scratchedHere = {};
 
 DJ2GO2Touch.ControllerStatusSysex = [0xF0, 0x00, 0x01, 0x3F, 0x3C, 0x48, 0xF7];
 DJ2GO2Touch.padsPerDeck = 4;
@@ -94,15 +97,17 @@ DJ2GO2Touch.updateCounters = function() {
             }
         });
     }
+    DJ2GO2Touch.Commands.publish(); // the brain state (Numark_DJ2GO2_Touch_FX_commands.js)
 };
 
 // The LateNightPhrase skin sets [PhraseCounter],enabled to 1 when it loads.
 // Poll only when it is active so other skins don't get "unknown control"
 // warnings on every tick. Retry quickly while Mixxx starts (the skin can load
 // after this script), then once a minute so switching skins mid-session works.
-// The skin also declares the Brake Out keyboard triggers and brain_owner, so
-// Owner.onSkin (Numark_DJ2GO2_Touch_FX_owner.js) decides here whether this
-// engine runs the brain, and starts the counter and the brake keys if it does.
+// The skin also declares the Brake Out keyboard triggers, brain_owner and the
+// brain command and state controls, so Owner.onSkin (Numark_DJ2GO2_Touch_FX_owner.js)
+// decides here whether this engine runs the brain, and starts the counter, the
+// brake keys and the commands if it does.
 DJ2GO2Touch.startCounters = function(attempt) {
     if (engine.getValue("[PhraseCounter]", "enabled")) {
         DJ2GO2Touch.Owner.onSkin();
@@ -135,13 +140,18 @@ DJ2GO2Touch.StemPad.prototype = new components.Button({
         var muted = engine.getValue(this.group, "mute");
         this.send(hasStem && !muted ? this.on : this.off);
     },
+    // Every release clears mutedByPress, so only the release paired with the
+    // press can end a hold: a stray one later (the twin's link-up Note Offs)
+    // must not unmute a stem a tap muted.
     input: function(_channel, _control, value, status, _group) {
         if (DJ2GO2Touch.isPadPress(value, status)) {
             this.mutedByPress = !engine.getValue(this.group, "mute");
             engine.setValue(this.group, "mute", this.mutedByPress ? 1 : 0);
             this.pressedAt = Date.now();
-        } else if (this.mutedByPress && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
-            engine.setValue(this.group, "mute", 0);
+        } else {
+            if (this.mutedByPress && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
+                engine.setValue(this.group, "mute", 0);
+            }
             this.mutedByPress = false;
         }
     },
@@ -313,6 +323,8 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
         midi: [0x94 + midiChannel, 0x31],
         group: fxUnit,
         outKey: routeKey,
+        // Every release clears turnedOn, as for the stem pads: a stray release
+        // later must not switch off FX a tap turned on.
         input: function(_channel, _control, value, status, _group) {
             if (isPadPress(value, status)) {
                 this.turnedOn = !engine.getValue(this.group, routeKey);
@@ -322,8 +334,10 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
                 }
                 engine.setValue(this.group, routeKey, this.turnedOn ? 1 : 0);
                 this.pressedAt = Date.now();
-            } else if (this.turnedOn && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
-                engine.setValue(this.group, routeKey, 0);
+            } else {
+                if (this.turnedOn && Date.now() - this.pressedAt > DJ2GO2Touch.holdMs) {
+                    engine.setValue(this.group, routeKey, 0);
+                }
                 this.turnedOn = false;
             }
         },
@@ -340,12 +354,15 @@ DJ2GO2Touch.Deck = function(deckNumbers, midiChannel) {
     });
 
     this.wheelTouch = function(channel, control, value, status, _group) {
-        if ((status & 0xF0) === 0x90) {
+        var deck = script.deckFromGroup(this.currentDeck);
+        if ((status & 0xF0) === 0x90 && value > 0) { // Note On with value 0 is a release
             var alpha = 1.0/8;
             var beta = alpha/32;
-            engine.scratchEnable(script.deckFromGroup(this.currentDeck), DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
+            engine.scratchEnable(deck, DJ2GO2Touch.jogIntervalsPerRev, 33+1/3, alpha, beta);
+            DJ2GO2Touch.scratchedHere[deck] = true;
         } else {
-            engine.scratchDisable(script.deckFromGroup(this.currentDeck));
+            engine.scratchDisable(deck);
+            DJ2GO2Touch.scratchedHere[deck] = false;
         }
     };
 

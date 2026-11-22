@@ -11,7 +11,11 @@
 //     7-14 (Numark_DJ2GO2_Touch_Virtual.midi.xml).
 //   - Input runs only while this engine owns the brain (Owner.active). While
 //     the board owns it, a twin press would act on the decks the board is
-//     playing; the twin only mirrors the lights then.
+//     playing; the twin only mirrors the lights then. The one exception: the
+//     release of a press this engine accepted while it owned the brain (a
+//     held CUE, hotcue or jog touch lets go after a hand-over). Any other
+//     release is dropped, so the twin's link-up Note Offs can't write 0 to
+//     the board's pfl, cue_default or hotcue_N_activate.
 //   - The tempo fader is 14 bit: CC 0x09 MSB, then CC 0x29 LSB.
 //   - The mixer faders are script handlers instead of <normal/> entries, so
 //     they can be gated too.
@@ -50,12 +54,33 @@ components.Component.prototype.send = function(value) {
     midi.sendShortMsg(DJ2GO2Touch.Virtual.outStatus(this.midi[0]), this.midi[1], value);
 };
 
-// fn, run only while this engine owns the brain.
+// A release: Note Off, or Note On with value 0.
+DJ2GO2Touch.Virtual.isRelease = function(value, status) {
+    var type = status & 0xF0;
+    return type === 0x80 || (type === 0x90 && value === 0);
+};
+
+// The presses this engine accepted while it owned the brain and that are not
+// released yet, keyed "channel:note".
+DJ2GO2Touch.Virtual.held = {};
+
+// fn, run while this engine owns the brain. While passive only the release of
+// a held press passes, so a button or jog touch held across a hand-over lets
+// go; every other release and every CC is dropped.
 DJ2GO2Touch.Virtual.gate = function(fn) {
-    return function() {
-        if (DJ2GO2Touch.Owner.active) {
-            return fn.apply(this, arguments);
+    return function(_channel, control, value, status) {
+        var held = DJ2GO2Touch.Virtual.held, key = (status & 0x0F) + ":" + control;
+        if (DJ2GO2Touch.Virtual.isRelease(value, status)) {
+            if (!DJ2GO2Touch.Owner.active && !held[key]) {
+                return;
+            }
+            delete held[key];
+        } else if (!DJ2GO2Touch.Owner.active) {
+            return;
+        } else if ((status & 0xF0) === 0x90) {
+            held[key] = true;
         }
+        return fn.apply(this, arguments);
     };
 };
 
@@ -93,11 +118,11 @@ DJ2GO2Touch.Virtual.headGain = DJ2GO2Touch.Virtual.mixerFader("headGain");
 //   note 0x00, value > 0: refresh. The twin started after Mixxx, or restarted,
 //     so resend every light (and, with Feedback, every state value). Without
 //     Feedback, re-trigger every deck component's output.
-//   note 0x01: take over the brain. While passive, the pad 2-4 lights and the
-//     brain's state values (Numark_DJ2GO2_Touch_Virtual_feedback.js, marked *)
-//     showed this engine's idle brain, not the board's; the other lights follow
-//     Mixxx controls and were right. So a taken claim refreshes every light and
-//     value. A claim is ignored without the skin, or with a skin that lacks
+//   note 0x01, value > 0: take over the brain. While passive, pads 2-4 show this
+//     engine's own idle brain, not the board's (the other lights follow Mixxx
+//     controls and are right), so twins must draw pads 2-4 from the state CCs
+//     (Numark_DJ2GO2_Touch_Virtual_feedback.js). A taken claim refreshes every
+//     light and value. A claim is ignored without the skin, or with a skin that lacks
 //     brain_owner: nothing changed, no refresh.
 DJ2GO2Touch.Virtual.command = function(_channel, control, value, _status, _group) {
     var feedback = DJ2GO2Touch.Feedback;
@@ -111,7 +136,7 @@ DJ2GO2Touch.Virtual.command = function(_channel, control, value, _status, _group
                 });
             });
         }
-    } else if (control === 0x01) {
+    } else if (control === 0x01 && value > 0) {
         if (DJ2GO2Touch.Owner.claim() && feedback) {
             feedback.refresh();
         }

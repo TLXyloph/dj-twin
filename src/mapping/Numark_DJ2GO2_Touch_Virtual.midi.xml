@@ -16,6 +16,7 @@
       <file filename="Numark_DJ2GO2_Touch_FX_smartfade.js"/>
       <file filename="Numark_DJ2GO2_Touch_FX_knobmode.js"/>
       <file filename="Numark_DJ2GO2_Touch_FX_owner.js"/>
+      <file filename="Numark_DJ2GO2_Touch_FX_commands.js"/>
       <file filename="Numark_DJ2GO2_Touch_Virtual.js"/>
       <file filename="Numark_DJ2GO2_Touch_Virtual_feedback.js"/>
     </scriptfiles>

@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 S="$HOME/Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx"
 DEST="$S/controllers"
 SKIN="$S/skins/LateNightPhrase/skin.xml"
-BACKUP="$HOME/Mixxx-2.5.6-backup-2026-10-31/pre-iac-virtual-2026-11-21"
+BACKUP="$HOME/Mixxx-2.5.6-backup-2026-10-31/pre-deploy-$(date +%Y-%m-%d)"  # one per day
 DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 
 # Mixxx auto-reloads controller scripts on change, so a broken mapping must never reach it.
@@ -16,9 +16,17 @@ if pgrep -fl -i mixxx >/dev/null; then echo "Mixxx is running"; exit 2; fi
 
 if [ ! -d "$DEST" ]; then echo "Mixxx controllers dir not found: $DEST"; exit 3; fi
 
-# Without brain_owner in the skin, the virtual brain stays off (Numark_DJ2GO2_Touch_FX_owner.js).
-if ! grep -q '\[PhraseCounter\],brain_owner' "$SKIN" 2>/dev/null; then
-    echo "WARNING: $SKIN lacks [PhraseCounter],brain_owner: the virtual (IAC) brain will stay off"
+# Without the brain state controls in the skin, the virtual brain stays off and the twin can't
+# read the board's state. patch_skin.py (run by hand, with Mixxx closed) adds them.
+if [ -f "$SKIN" ]; then
+    MISSING="$(python3 -I "$ROOT/scripts/patch_skin.py" "$SKIN" --check 2>&1 || true)"
+else
+    MISSING="(skin not found)"
+fi
+if [ -n "$MISSING" ]; then
+    echo "WARNING: $SKIN lacks these [PhraseCounter] controls:"
+    echo "$MISSING" | sed 's/^/    /'
+    echo "Fix, with Mixxx closed: python3 -I \"$ROOT/scripts/patch_skin.py\" \"$SKIN\""
 fi
 
 if [ "$DRY" = 1 ]; then
