@@ -219,6 +219,7 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         }
     },
     press: function() {
+        this.trace("press (state " + this.state + ")");
         if (this.state === "braking") {
             engine.brake(this.deckNumber, false);
             this.reset();
@@ -236,11 +237,13 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         var playing = engine.getValue(this.deckGroup, "play");
         if (this.state === "braking") { // Mixxx stops the deck when the brake ends
             if (!playing || Date.now() > this.deadline) {
+                this.trace(playing ? "deadline passed, still playing" : "stopped");
                 this.reset();
             }
             return;
         }
         if (!playing) {
+            this.trace("disarmed: deck stopped before the brake");
             this.reset();
             return;
         }
@@ -261,6 +264,7 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         }
     },
     brake: function(factor) {
+        this.trace("brake factor " + factor.toFixed(2));
         this.state = "braking";
         this.deadline = Date.now() + DJ2GO2Touch.brakeLookup(0, factor, 1) + 3000;
         engine.brake(this.deckNumber, true, factor);
@@ -274,6 +278,19 @@ DJ2GO2Touch.BrakeOut.prototype = new components.Button({
         this.send(this.off);
     },
 });
+
+// TEMPORARY trace to diagnose ⌃Q live (2026-11-21): one log line per press,
+// brake start and stop, with the beat position. Set brakeTrace false to silence.
+DJ2GO2Touch.brakeTrace = true;
+DJ2GO2Touch.BrakeOut.prototype.trace = function(what) {
+    if (!DJ2GO2Touch.brakeTrace) {
+        return;
+    }
+    var b = DJ2GO2Touch.beatPosition(this.deckGroup);
+    console.log("BrakeOut D" + this.deckNumber + " " + what + ": beat " + (b === null ? "none" : b.toFixed(3)) +
+        ", target " + this.target + ", bpm " + engine.getValue(this.deckGroup, "bpm").toFixed(2) +
+        ", engine " + DJ2GO2Touch.Owner.id);
+};
 
 // Keyboard triggers. The LateNightPhrase skin declares [PhraseCounter],
 // brake_out_deck1/2 and Custom.kbd.cfg maps ⌃Q / ⌃P to them. A key press sets
@@ -291,6 +308,9 @@ DJ2GO2Touch.BrakeKeys = {
                 this.outs[d] = new DJ2GO2Touch.BrakeOut({deckGroup: "[Channel" + d + "]", deckNumber: d});
             }
             var conn = engine.makeConnection("[PhraseCounter]", key, function(value) {
+                if (DJ2GO2Touch.brakeTrace) {
+                    console.log("BrakeKeys " + key + " = " + value);
+                }
                 if (value > 0) {
                     engine.setValue("[PhraseCounter]", key, 0);
                     this.outs[d].press();
