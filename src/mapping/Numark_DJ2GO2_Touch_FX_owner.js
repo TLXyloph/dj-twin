@@ -16,6 +16,10 @@
 //     through claim() (the twin's take-over command).
 //   - Each engine watches brain_owner: changed to its own id -> brain up;
 //     changed to anything else -> brain down.
+//   - Changed to 0 (the board's engine disabled, or its script reloading): the
+//     virtual takes the brain if it is still unowned reclaimMs later. The wait
+//     lets a reloading board claim 1 again first. The board never takes an
+//     unowned brain, only at skin-up.
 // Without the skin there is no brain_owner to agree on: the board runs Smart
 // Fade and the knob modes from init() as before, and the virtual stays down.
 //
@@ -28,6 +32,8 @@ DJ2GO2Touch.Owner = {
     active: false,  // this engine runs the brain
     skin: false,    // the skin is up: brain_owner and the brake key controls exist
     conn: null,     // connection to brain_owner, made once the skin is up
+    reclaimMs: 1000,  // virtual: wait this long before taking an unowned brain
+    reclaimTimer: 0,
     group: "[PhraseCounter]",
     key: "brain_owner",
 };
@@ -47,23 +53,44 @@ DJ2GO2Touch.Owner.onSkin = function() {
     }
     if (!this.conn) {
         // Mixxx returns undefined for a control that doesn't exist.
-        this.conn = engine.makeConnection(this.group, this.key, function(value) {
-            if (value === this.id) {
-                this.brainUp();
-            } else {
-                this.brainDown();
+        this.conn = engine.makeConnection(this.group, this.key, this.onChange.bind(this)) || null;
+    }
+};
+
+// brain_owner changed, written by the other engine (or anything else in Mixxx).
+DJ2GO2Touch.Owner.onChange = function(value) {
+    this.cancelReclaim(); // ownership changed: a pending re-claim is stale
+    if (value === this.id) {
+        this.brainUp();
+    } else {
+        this.brainDown();
+    }
+    if (this.id === 2 && value === 0) { // unowned, and this virtual is passive now
+        this.reclaimTimer = engine.beginTimer(this.reclaimMs, function() {
+            this.reclaimTimer = 0;
+            if (this.skin && this.owner() === 0) {
+                this.claim();
             }
-        }.bind(this)) || null;
+        }.bind(this), true);
+    }
+};
+
+DJ2GO2Touch.Owner.cancelReclaim = function() {
+    if (this.reclaimTimer) {
+        engine.stopTimer(this.reclaimTimer);
+        this.reclaimTimer = 0;
     }
 };
 
 // Take the brain: the board at skin-up, the virtual on the twin's take-over
-// command. Without the skin there is no brain_owner to tell the board, so the
-// board keeps running its brain and a second one must not start.
+// command (or after the brain was left unowned). Without the skin there is no
+// brain_owner to tell the board, so the board keeps running its brain and a
+// second one must not start.
 DJ2GO2Touch.Owner.claim = function() {
     if (!this.skin) {
         return;
     }
+    this.cancelReclaim(); // our own write may not come back through onChange
     engine.setValue(this.group, this.key, this.id);
     this.brainUp();
 };
@@ -123,6 +150,7 @@ DJ2GO2Touch.Owner.brainDown = function() {
 // below can't take the brain down halfway through shutdown(), then give
 // brain_owner back if this engine holds it.
 DJ2GO2Touch.Owner.release = function() {
+    this.cancelReclaim();
     if (this.conn) {
         this.conn.disconnect();
         this.conn = null;

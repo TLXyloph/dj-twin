@@ -113,6 +113,31 @@ O().claim();
 check("virtual without the skin: claim() leaves the brain down",
     !O().active && fadeConns() === 0 && slots(1) === "000" && values[k(PC, "brain_owner")] === undefined);
 
+// ---- Unowned brain (R6): only the virtual takes it, after a 1 s wait ---------
+var reclaimTimers = function() {
+    return timers.filter(function(t) { return t.ms === 1000 && t.oneShot; });
+};
+start(2); engine.setValue(PC, "brain_owner", 1); skinUp();
+engine.setValue(PC, "brain_owner", 0);   // the board's engine was disabled (its shutdown wrote 0)
+var rt = reclaimTimers();
+var waited = rt.length === 1 && owner() === 0 && !O().active;
+if (rt.length) { rt[0].fn(); }
+check("virtual: owner drops to 0 -> claims after 1 s one-shot",
+    waited && owner() === 2 && O().active && fadeConns() === 1 && counting() && keyConns() === 2);
+
+start(2); engine.setValue(PC, "brain_owner", 1); skinUp();
+engine.setValue(PC, "brain_owner", 0);   // the board's script reloads: its shutdown writes 0...
+engine.setValue(PC, "brain_owner", 1);   // ...and its init claims 1 again within the second
+rt = reclaimTimers();
+var cancelled = rt.length === 1 && stopped.indexOf(timers.indexOf(rt[0]) + 1) !== -1;
+if (rt.length) { rt[0].fn(); }           // fired anyway (a race): it re-checks the owner
+check("virtual: owner 0 then back to 1 within 1 s -> no claim",
+    cancelled && owner() === 1 && !O().active && fadeConns() === 0 && counterTimers() === 0);
+
+start(1); skinUp();
+engine.setValue(PC, "brain_owner", 0);   // the virtual's shutdown wrote 0 (or anyone else did)
+check("hardware: owner drops to 0 -> no auto-claim", reclaimTimers().length === 0 && owner() === 0 && !O().active);
+
 // ---- A passive engine leaves the board alone; shutdown -----------------------
 start(1); skinUp(); DJ2GO2Touch.shutdown();
 var released = owner() === 0 && !O().active;
