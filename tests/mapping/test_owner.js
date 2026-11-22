@@ -55,9 +55,10 @@ values[k("[Channel2]", "track_loaded")] = 1;
 DJ2GO2Touch.PhraseStart.press();
 var before = slots(1) === "100" && DJ2GO2Touch.PhraseStart.armed !== null && DJ2GO2Touch.PhraseStart.armed.target === 32;
 engine.setValue(PC, "brain_owner", 2);   // the virtual device's claim()
-check("hw: owner set to 2 externally -> brain down: smart fade conns removed, slots 111, phrase start disarmed, brake keys 0, counter timer stopped",
+check("hw: owner set to 2 externally -> brain down: smart fade conns removed, slots 111, phrase start disarmed, brake keys 0, counter timer stopped, pad 2 LED dark (T3 #1)",
     before && owner() === 2 && !O().active && fadeConns() === 0 && slots(1) === "111" && slots(2) === "111" &&
-    DJ2GO2Touch.PhraseStart.armed === null && keyConns() === 0 && stopped.indexOf(hwTimer) !== -1 && !counting());
+    DJ2GO2Touch.PhraseStart.armed === null && keyConns() === 0 && stopped.indexOf(hwTimer) !== -1 && !counting() &&
+    leds["94:32"] === 0);
 
 engine.setValue(PC, "brain_owner", 1);   // handed back to the board
 check("hw: owner back to 1 -> brain up again once: knob modes back in Smart CFX, a new counter timer, brake keys connected",
@@ -134,9 +135,45 @@ if (rt.length) { rt[0].fn(); }           // fired anyway (a race): it re-checks 
 check("virtual: owner 0 then back to 1 within 1 s -> no claim",
     cancelled && owner() === 1 && !O().active && fadeConns() === 0 && counterTimers() === 0);
 
+// ---- Skin re-load (C1) --------------------------------------------------------
+// Mixxx re-applies the skin's attributes on every skin load (skin or colour
+// scheme change, Developer > Reload Skin), so brain_owner = 0 reaches every
+// engine's connection. The engine that owns the brain puts its id straight back.
+var playDeck1 = function() {
+    [["track_loaded", 1], ["track_samples", 44100 * 2 * 240], ["track_samplerate", 44100],
+        ["local_bpm", 120], ["play", 1]].forEach(function(kv) { values[k("[Channel1]", kv[0])] = kv[1]; });
+    values[k("[Channel2]", "track_loaded")] = 1;
+};
+start(2); skinUp();                       // unowned at skin-up: the virtual owns it
+DJ2GO2Touch.leftDeck.knobMode.cycle();    // deck 1 knob in Filter
+playDeck1();
+DJ2GO2Touch.PhraseStart.press();
+var armed = DJ2GO2Touch.PhraseStart.armed, sfConns = DJ2GO2Touch.SmartFade.connections;
+var vTimer2 = DJ2GO2Touch.counterTimer, nStop = stopped.length;
+engine.setValue(PC, "brain_owner", 0);    // skin re-load
+check("virtual (active): skin re-load writes 0 -> re-asserts 2 at once, no down/up (knob mode, Smart Fade connections, Phrase Start, counter untouched; no re-claim timer)",
+    owner() === 2 && O().active && DJ2GO2Touch.leftDeck.knobMode.name() === "filter" && slots(1) === "100" &&
+    DJ2GO2Touch.SmartFade.connections === sfConns && fadeConns() === 1 &&
+    armed !== null && DJ2GO2Touch.PhraseStart.armed === armed && DJ2GO2Touch.counterTimer === vTimer2 &&
+    counting() && keyConns() === 2 && stopped.length === nStop && reclaimTimers().length === 0);
+
 start(1); skinUp();
-engine.setValue(PC, "brain_owner", 0);   // the virtual's shutdown wrote 0 (or anyone else did)
-check("hardware: owner drops to 0 -> no auto-claim", reclaimTimers().length === 0 && owner() === 0 && !O().active);
+var bTimer = DJ2GO2Touch.counterTimer;
+DJ2GO2Touch.leftDeck.knobMode.cycle();
+nStop = stopped.length;
+engine.setValue(PC, "brain_owner", 0);    // skin re-load
+check("board (active): skin re-load writes 0 -> re-asserts 1 at once, brain stays up (counter, brake keys, Smart Fade, knob mode)",
+    owner() === 1 && O().active && DJ2GO2Touch.counterTimer === bTimer && counting() && keyConns() === 2 &&
+    fadeConns() === 1 && DJ2GO2Touch.leftDeck.knobMode.name() === "filter" && stopped.length === nStop &&
+    reclaimTimers().length === 0);
+
+start(1); skinUp();
+engine.setValue(PC, "brain_owner", 2);    // the twin took the brain over
+engine.setValue(PC, "brain_owner", 0);    // skin re-load: the passive board sees 0 too...
+var passiveWait = !O().active && owner() === 0 && reclaimTimers().length === 0;
+engine.setValue(PC, "brain_owner", 2);    // ...then the active virtual's re-assert
+check("board (passive): skin re-load 0, then the virtual's re-assert 2 -> stays passive, never takes an unowned brain",
+    passiveWait && !O().active && owner() === 2 && fadeConns() === 0 && !counting() && keyConns() === 0);
 
 // ---- A passive engine leaves the board alone; shutdown -----------------------
 start(1); skinUp(); DJ2GO2Touch.shutdown();

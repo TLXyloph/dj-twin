@@ -15,11 +15,18 @@
 //   - The virtual takes the brain at skin-up only if nobody has it; later only
 //     through claim() (the twin's take-over command).
 //   - Each engine watches brain_owner: changed to its own id -> brain up;
-//     changed to anything else -> brain down.
-//   - Changed to 0 (the board's engine disabled, or its script reloading): the
-//     virtual takes the brain if it is still unowned reclaimMs later. The wait
-//     lets a reloading board claim 1 again first. The board never takes an
-//     unowned brain, only at skin-up.
+//     changed to the other engine's id -> brain down.
+//   - Changed to 0 while this engine owns the brain: a skin re-load. Mixxx
+//     re-applies the skin's attributes on every skin load (skin or colour
+//     scheme change, Developer > Reload Skin), which writes the declared 0
+//     through every engine's connection. The owner writes its id straight back
+//     and keeps its brain running: no down/up, so the echo, Phrase Start and
+//     the knob modes survive. Nothing else sends 0 to the owner, because each
+//     engine's own release() disconnects before it writes 0.
+//   - Changed to 0 while this engine is passive (the board's engine disabled,
+//     or its script reloading): the virtual takes the brain if it is still
+//     unowned reclaimMs later. The wait lets a reloading board claim 1 again
+//     first. The board never takes an unowned brain, only at skin-up.
 // Without the skin there is no brain_owner to agree on: the board runs Smart
 // Fade and the knob modes from init() as before, and the virtual stays down.
 //
@@ -60,6 +67,10 @@ DJ2GO2Touch.Owner.onSkin = function() {
 // brain_owner changed, written by the other engine (or anything else in Mixxx).
 DJ2GO2Touch.Owner.onChange = function(value) {
     this.cancelReclaim(); // ownership changed: a pending re-claim is stale
+    if (value === 0 && this.active) {
+        this.claim(); // a skin re-load (see the top of this file): re-assert, stay up
+        return;
+    }
     if (value === this.id) {
         this.brainUp();
     } else {
@@ -140,8 +151,10 @@ DJ2GO2Touch.Owner.brainDown = function() {
     [DJ2GO2Touch.leftDeck.knobMode, DJ2GO2Touch.rightDeck.knobMode].forEach(function(km) {
         km.shutdown();
         // shutdown() left the slots on Smart CFX; record that, so a later
-        // brainUp() (init(): Smart CFX slots and LED) matches the mode.
+        // brainUp() (init(): Smart CFX slots and LED) matches the mode, and
+        // show it now, so a lit (Filter) or blinking (Echo) pad 2 goes dark.
         km.mode = 0;
+        km.showLed();
     });
     if (DJ2GO2Touch.PhraseStart.armed) {
         DJ2GO2Touch.PhraseStart.disarm();
