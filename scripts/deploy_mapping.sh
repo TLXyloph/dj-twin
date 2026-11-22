@@ -17,10 +17,12 @@ if [ "$DRY" = 1 ]; then
 fi
 if [ ! -d "$BACKUP" ]; then
     # Copy to a temp folder, then rename, so a failed copy never leaves a partial backup.
-    rm -rf "$BACKUP.tmp.$$"
-    mkdir -p "$BACKUP.tmp.$$"
-    cp -R "$DEST/." "$BACKUP.tmp.$$/" || { echo "backup copy failed"; exit 1; }
-    mv "$BACKUP.tmp.$$" "$BACKUP"
+    TMP="$BACKUP.tmp.$$"
+    trap 'rm -rf "$TMP"' EXIT  # only on failure below; cleared after the mv
+    mkdir -p "$TMP"
+    cp -R "$DEST/." "$TMP/" || { echo "backup copy failed"; exit 1; }
+    mv "$TMP" "$BACKUP"
+    trap - EXIT
     echo "backed up to $BACKUP"
 fi
 for f in "$ROOT"/src/mapping/*; do cp "$f" "$DEST/"; echo "copied $(basename "$f")"; done

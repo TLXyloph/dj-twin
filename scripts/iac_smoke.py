@@ -28,12 +28,17 @@ class Bus:
 
     def __init__(self, name):
         self.midi_in, self.midi_out = rtmidi.MidiIn(), rtmidi.MidiOut()
-        for dev in (self.midi_in, self.midi_out):
-            ports = dev.get_ports()
-            match = [i for i, p in enumerate(ports) if p == name or p.startswith(name + " ")]
-            if not match:
-                raise LookupError(f'MIDI port "{name}" not found (have: {ports or "none"})')
-            dev.open_port(match[0])
+        try:
+            for dev in (self.midi_in, self.midi_out):
+                ports = dev.get_ports()
+                match = [i for i, p in enumerate(ports) if p == name or p.startswith(name + " ")]
+                if not match:
+                    raise LookupError(f'MIDI port "{name}" not found (have: {ports or "none"})')
+                dev.open_port(match[0])
+        except Exception:
+            self.midi_in.close_port()  # no-op if it never opened
+            self.midi_out.close_port()
+            raise
         self.midi_in.ignore_types(sysex=True, timing=True, active_sense=True)
         self.lock = threading.Lock()
         self.rx = []  # (time, tuple(message))
@@ -76,6 +81,18 @@ class Bus:
         found = [m for m in self.mixxx_messages(since) if pred(m)]
         return found[-1] if found else None
 
+    # Interface used by smart_fade_check (also implemented by the fake bus in the tests).
+    def mark(self):
+        return time.monotonic()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+    def last_led(self, since):
+        """Last LED value (0/127) received after `since`, or None."""
+        msg = self.latest(led_pred, since)
+        return msg[2] if msg else None
+
     def close(self):
         self.midi_in.cancel_callback()
         self.midi_in.close_port()
@@ -92,16 +109,58 @@ def led_pred(m):
 
 def tap_pad4(bus):
     bus.send(PAD4_PRESS)
-    time.sleep(0.05)
+    bus.sleep(0.05)
     bus.send(PAD4_RELEASE)
 
 
-def led_after_tap(bus, wait):
-    """Tap pad 4 and return the LED value it produces (None if no LED message)."""
-    t0 = time.monotonic()
+def tap_and_read(bus, settle):
+    """Tap pad 4; return the last LED value that arrives after the press (None if none)."""
+    t = bus.mark()
     tap_pad4(bus)
-    msg = bus.wait_for(led_pred, wait, since=t0)
-    return msg[2] if msg else None
+    bus.sleep(settle)
+    value = bus.last_led(t)
+    if value is None:  # reply may just be late: wait longer once
+        bus.sleep(settle * 2)
+        value = bus.last_led(t)
+    return value
+
+
+def smart_fade_check(bus, settle=0.3):
+    """Toggle Smart Fade off and on again; never leave it changed.
+
+    Returns (ok, text). The starting state is the last LED value seen so far. Without one we
+    send no taps (inconclusive). If a tap gets no LED reply we cannot know the state, so we send
+    no further taps and say so. Otherwise, if the final observed state differs from the start,
+    we tap once more and confirm with a further LED read.
+    """
+    start = bus.last_led(0.0)
+    if start is None:
+        return False, "check 3 inconclusive (no LED reply)"
+    observed, trusted = start, True
+    first = second = None
+    t_first = bus.mark()
+    try:
+        first = tap_and_read(bus, settle)
+        if first is None:
+            trusted = False
+            return False, "check 3 inconclusive (no LED reply); Smart Fade state unknown, check pad 4 LED"
+        observed = first
+        second = tap_and_read(bus, settle)
+        if second is None:
+            trusted = False
+            return False, "check 3 inconclusive (no LED reply to second tap); Smart Fade state unknown, check pad 4 LED"
+        observed = second
+        want = start ^ 127
+        return (first == want and second == start,
+                f"pad 4 LED {start} -> {first} -> {second} (want {start} -> {want} -> {start})")
+    finally:
+        latest = bus.last_led(t_first) if trusted else None  # covers an interrupt mid-check
+        if latest is not None:
+            observed = latest
+        if trusted and observed != start:
+            restored = tap_and_read(bus, settle)
+            print(("restored" if restored == start else "WARNING could not confirm restore of")
+                  + " Smart Fade (pad 4 LED now %s, was %s)" % (restored, start))
 
 
 def report(ok, text):
@@ -116,22 +175,12 @@ def run_checks(bus, wait):
     version = bus.wait_for(global_cc(4), wait, since=t0)
     results.append(report(bool(version) and version[2] == 1,
                           f"protocol version cc4 = {version[2] if version else '?'} (want 1)"))
+    time.sleep(0.3)  # let the rest of the refresh reply (owner, LEDs) arrive
     owner = bus.latest(global_cc(3), since=t0)
     results.append(report(bool(owner) and owner[2] == 2,
                           f"owner cc3 = {owner[2] if owner else '?'} (want 2, no board)"))
-
-    # Smart Fade starts on (LED 127). Toggle off and back on; restore whatever we found.
-    state = bus.latest(led_pred, since=t0)
-    start = state[2] if state else 127
-    first = led_after_tap(bus, wait)
-    second = led_after_tap(bus, wait)
-    want_first = 0 if start else 127
-    ok = first == want_first and second == start
-    if not ok and first is not None and second is None:
-        # The second tap may have been lost; make sure we leave it as we found it.
-        if first != start:
-            led_after_tap(bus, wait)
-    results.append(report(ok, f"pad 4 LED {start} -> {first} -> {second} (want {start} -> {want_first} -> {start})"))
+    ok, text = smart_fade_check(bus, settle=0.3)
+    results.append(report(ok, text))
 
     t1 = time.monotonic()
     time.sleep(2.0)
@@ -149,8 +198,8 @@ def main():
     args = ap.parse_args()
     try:
         bus = Bus(args.port)
-    except LookupError as e:
-        print(e)
+    except Exception as e:  # missing port or any rtmidi failure
+        print(f"cannot open MIDI port: {e}")
         return 2
     try:
         t0 = time.monotonic()
